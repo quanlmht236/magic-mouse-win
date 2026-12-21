@@ -32,22 +32,35 @@ echo [OK] Tim thay Python (%PY_CMD%):
 echo.
 
 set "VENV_PY=.venv\Scripts\python.exe"
-if exist "%VENV_PY%" goto install_deps
+if not exist "%VENV_PY%" goto create_venv
 
-echo [1/3] Dang tao moi truong ao Python (.venv)...
-%PY_CMD% -m venv .venv
-if not exist "%VENV_PY%" set "VENV_PY=%PY_CMD%"
+REM Kiem tra .venv co bi hong duong dan Microsoft Store WindowsApps khong
+"%VENV_PY%" --version >nul 2>&1
+if not errorlevel 1 goto install_deps
+
+echo [INFO] Phat hien .venv cu bi loi duong dan Microsoft Store, dang tao lai...
+rmdir /s /q .venv >nul 2>&1
+
+:create_venv
+echo [1/3] Dang chuan bi moi truong Python...
+%PY_CMD% -m venv .venv >nul 2>&1
+"%VENV_PY%" --version >nul 2>&1
+if not errorlevel 1 goto install_deps
+
+echo [INFO] Microsoft Store Python chan .venv alias, chuyen sang chay truc tiep bang %PY_CMD%...
+rmdir /s /q .venv >nul 2>&1
+set "VENV_PY=%PY_CMD%"
 
 :install_deps
-echo [2/3] Dang cai dat thu vien (websockets, hidapi, pystray, pillow)...
-"%VENV_PY%" -m pip install -r driver\requirements.txt
-if errorlevel 1 "%VENV_PY%" -m pip install websockets
+echo [2/3] Dang kiem tra thu vien (websockets, hidapi, pystray, pillow)...
+%VENV_PY% -m pip install -r driver\requirements.txt
+if errorlevel 1 %VENV_PY% -m pip install websockets
 
 echo.
 echo [3/3] Dang khoi dong MagicTouch Win tai http://127.0.0.1:8765 ...
 echo Giu cua so nay chay nen. Nhan Ctrl+C de dung.
 echo.
-"%VENV_PY%" driver\server.py
+%VENV_PY% driver\server.py
 
 echo.
 echo [THONG BAO] Driver da dung.
