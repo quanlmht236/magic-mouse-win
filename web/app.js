@@ -31,7 +31,7 @@ const DEFAULT_CONFIG = {
   swipe_3f_down: "show_desktop",
   swipe_3f_horizontal: "virtual_desktop",
   swipe_threshold: 220,
-  bootcamp_right_gestures: false,
+  bootcamp_right_gestures: true,
   low_battery_alert: 20,
   per_app_enabled: true,
   app_profiles: JSON.parse(JSON.stringify(DEFAULT_APP_PROFILES)),

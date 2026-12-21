@@ -85,11 +85,11 @@ class DriverConfig:
     swipe_3f_down: str = "show_desktop"           # show_desktop | minimize | volume_down | off
     swipe_3f_horizontal: str = "virtual_desktop"  # virtual_desktop | browser_nav | media_track | off
     swipe_threshold: int = 220
-    bootcamp_right_gestures: bool = False  # Optional fallback (Hold Right-Click + Drag)
+    bootcamp_right_gestures: bool = True   # Press Right + Swipe (glass or mouse) -> 3-Finger Gestures!
     # Battery & Windows integration
     low_battery_alert: int = 20
     per_app_enabled: bool = True
-    config_version: int = 2
+    config_version: int = 3
     app_profiles: Dict[str, dict] = field(default_factory=lambda: {k: dict(v) for k, v in DEFAULT_APP_PROFILES.items()})
 
     def to_dict(self) -> dict:

@@ -333,15 +333,23 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-title">Giữ phím Alt + Vuốt nhẹ mặt kính Lên / Xuống / Ngang</span>
-              <span class="setting-desc">Không cần bấm chuột: Giữ Alt trên bàn phím + vuốt mặt kính để mở Task View, Hiện Desktop hoặc chuyển Virtual Desktop</span>
+              <span class="setting-title">Cử chỉ 3 ngón dùng 1 tay (Nhấn giữ mặt phải + Vuốt)</span>
+              <span class="setting-desc">Nhấn giữ mặt phải chuột rồi vuốt ngón trên mặt kính (hoặc đẩy nhẹ chuột 1cm) Lên / Xuống / Trái / Phải. Bấm thả nhanh vẫn mở menu chuột phải bình thường!</span>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg-bootcamp_right_gestures" checked /><span class="switch-slider"></span></label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Cử chỉ 3 ngón không nhấn chuột (Giữ phím Alt + Vuốt mặt kính)</span>
+              <span class="setting-desc">Giữ phím Alt trên bàn phím + vuốt nhẹ mặt kính Lên / Xuống / Trái / Phải</span>
             </div>
             <label class="switch"><input type="checkbox" id="cfg-alt_touch_gestures" checked /><span class="switch-slider"></span></label>
           </div>
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-title">Alt + Vuốt mặt kính Lên (hoặc Vuốt lên 3 ngón)</span>
+              <span class="setting-title">Cử chỉ 3 ngón Lên (Nhấn phải + Vuốt Lên / Alt + Vuốt Lên)</span>
               <span class="setting-desc">Mở Task View (Mission Control), phóng to cửa sổ hoặc tăng âm lượng</span>
             </div>
             <select class="select-input" id="cfg-swipe_3f_up">
@@ -354,7 +362,7 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-title">Alt + Vuốt mặt kính Xuống (hoặc Vuốt xuống 3 ngón)</span>
+              <span class="setting-title">Cử chỉ 3 ngón Xuống (Nhấn phải + Vuốt Xuống / Alt + Vuốt Xuống)</span>
               <span class="setting-desc">Hiện Desktop, thu nhỏ cửa sổ hoặc giảm âm lượng</span>
             </div>
             <select class="select-input" id="cfg-swipe_3f_down">
@@ -367,8 +375,8 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-title">Alt + Vuốt mặt kính Trái / Phải</span>
-              <span class="setting-desc">Chuyển nhanh giữa các Windows Virtual Desktops (dùng được ngay cả trong Excel/Chrome)</span>
+              <span class="setting-title">Cử chỉ 3 ngón Trái / Phải (Nhấn phải + Vuốt Ngang / Alt + Vuốt Ngang)</span>
+              <span class="setting-desc">Chuyển nhanh giữa các Windows Virtual Desktops (tách biệt hoàn toàn với vuốt nhẹ Back/Forward!)</span>
             </div>
             <select class="select-input" id="cfg-swipe_3f_horizontal">
               <option value="virtual_desktop">Chuyển Virtual Desktop (Win+Ctrl+←/→)</option>
@@ -387,14 +395,6 @@
               <input class="range-input" type="range" id="cfg-swipe_threshold" min="100" max="500" step="20" value="220" />
               <span class="slider-val" id="val-swipe_threshold">220</span>
             </div>
-          </div>
-
-          <div class="setting-row">
-            <div class="setting-info">
-              <span class="setting-title">Tùy chọn phụ: Giữ chuột phải + Kéo chuột (Dùng 1 tay)</span>
-              <span class="setting-desc">Tắt mặc định. Bật lên nếu muốn giữ chuột phải + lắc nhẹ chuột để mở Task View / Desktop mà không cần phím Alt</span>
-            </div>
-            <label class="switch"><input type="checkbox" id="cfg-bootcamp_right_gestures" /><span class="switch-slider"></span></label>
           </div>
         </div>
       </section>

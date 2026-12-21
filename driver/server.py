@@ -46,14 +46,14 @@ def load_config() -> DriverConfig:
     if CONFIG_PATH.exists():
         try:
             data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-            if data.get("config_version", 1) < 2:
-                # Auto-upgrade v1 config to v2 Touch-Scroll Gesture defaults
-                data["config_version"] = 2
+            if data.get("config_version", 1) < 3:
+                if data.get("config_version", 1) < 2:
+                    data["natural_scroll"] = False
+                    data["swipe_threshold"] = min(int(data.get("swipe_threshold", 220)), 240)
+                data["config_version"] = 3
                 data["touch_hswipe_gesture"] = True
                 data["alt_touch_gestures"] = True
-                data["bootcamp_right_gestures"] = False
-                data["natural_scroll"] = False
-                data["swipe_threshold"] = min(int(data.get("swipe_threshold", 220)), 240)
+                data["bootcamp_right_gestures"] = True
                 cfg = DriverConfig.from_dict(data)
                 save_config(cfg)
                 return cfg

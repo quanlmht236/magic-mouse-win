@@ -123,14 +123,16 @@ class BootCampGestureProcessor:
         swipe_wheel_thresh = max(48, int(round(eff_cfg.swipe_threshold * 0.45)))
 
         # ------------------------------------------------------------
-        # A. Alt + Touch Swipe on glass surface -> 3-Finger Gestures!
+        # A. (Alt + Glass Swipe) OR (Right-Press + Glass Swipe) -> 3-Finger Gestures!
         # ------------------------------------------------------------
-        if alt_held and eff_cfg.alt_touch_gestures:
+        right_press_swipe = self.right_down and eff_cfg.bootcamp_right_gestures
+        if (alt_held and eff_cfg.alt_touch_gestures) or right_press_swipe:
             self.momentum_v = 0.0
             self.momentum_h = 0.0
-            if self._stroke_gesture_fired or ts < self._gesture_cooldown_until:
-                return GestureAction("suppress", 0, "", "alt_swipe")
+            if self._stroke_gesture_fired or self.right_gesture_fired or ts < self._gesture_cooldown_until:
+                return GestureAction("suppress", 0, "", "3f_swipe")
 
+            prefix = "Nhấn phải + Vuốt kính" if right_press_swipe else "Alt + Vuốt mặt kính"
             if is_horizontal:
                 self._h_signed_accum += raw_delta
                 if abs(self._h_signed_accum) >= swipe_wheel_thresh:
@@ -141,25 +143,28 @@ class BootCampGestureProcessor:
                         eff_cfg.swipe_3f_horizontal, going_right, 3
                     )
                     if act:
-                        act.label = act.label.replace("Vuốt 3 ngón", "Alt + Vuốt mặt kính")
+                        act.label = act.label.replace("Vuốt 3 ngón", prefix)
                         act.source = "touch_swipe"
                         self._stroke_gesture_fired = True
+                        if right_press_swipe:
+                            self.right_gesture_fired = True
                         self._gesture_cooldown_until = ts + 0.42
                         return act
             else:
                 self._v_alt_signed_accum += raw_delta
                 if abs(self._v_alt_signed_accum) >= swipe_wheel_thresh:
-                    # Boot Camp raw_delta > 0 when pushing finger UP
                     going_up = self._v_alt_signed_accum > 0
                     mode = eff_cfg.swipe_3f_up if going_up else eff_cfg.swipe_3f_down
                     act = GestureEngine._resolve_vertical_3f_action(mode, "up" if going_up else "down")
                     if act:
-                        act.label = act.label.replace("Vuốt 3 ngón", "Alt + Vuốt mặt kính")
+                        act.label = act.label.replace("Vuốt 3 ngón", prefix)
                         act.source = "touch_swipe"
                         self._stroke_gesture_fired = True
+                        if right_press_swipe:
+                            self.right_gesture_fired = True
                         self._gesture_cooldown_until = ts + 0.42
                         return act
-            return GestureAction("suppress", 0, "", "alt_swipe")
+            return GestureAction("suppress", 0, "", "3f_swipe")
 
         # ------------------------------------------------------------
         # B. Update Stroke Energy & Smart Axis Lock
@@ -317,7 +322,7 @@ class BootCampGestureProcessor:
         dx = x - self.right_origin[0]
         dy = self.right_origin[1] - y
         dist = math.hypot(dx, dy)
-        thresh_px = max(28, int(self.config.swipe_threshold * 0.22))
+        thresh_px = max(34, int(self.config.swipe_threshold * 0.22))
         if dist < thresh_px:
             return None
 
@@ -326,16 +331,19 @@ class BootCampGestureProcessor:
         self.right_gesture_fired = True
 
         if abs(dx) >= abs(dy):
-            act = GestureEngine._resolve_horizontal_action(eff_cfg.swipe_2f_horizontal, dx > 0, 2)
+            going_right = dx > 0
+            if eff_cfg.invert_hswipe:
+                going_right = not going_right
+            act = GestureEngine._resolve_horizontal_action(eff_cfg.swipe_3f_horizontal, going_right, 3)
             if act:
-                act.label = act.label.replace("Vuốt 2 ngón", "Giữ phải + Kéo")
+                act.label = act.label.replace("Vuốt 3 ngón", "Nhấn phải + Lướt chuột")
                 act.source = "bootcamp_gesture"
                 return act
         else:
             mode = eff_cfg.swipe_3f_up if dy > 0 else eff_cfg.swipe_3f_down
             act = GestureEngine._resolve_vertical_3f_action(mode, "up" if dy > 0 else "down")
             if act:
-                act.label = act.label.replace("Vuốt 3 ngón", "Giữ phải + Kéo")
+                act.label = act.label.replace("Vuốt 3 ngón", "Nhấn phải + Lướt chuột")
                 act.source = "bootcamp_gesture"
                 return act
         return None

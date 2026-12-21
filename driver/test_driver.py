@@ -194,6 +194,21 @@ class TestBootCampEnhancer(unittest.TestCase):
         self.assertEqual(up_act.value, ["win", "tab"])
         self.assertIsNone(proc.handle_rbutton_up())
 
+        # Right-hold + drag left -> Next Virtual Desktop (Win+Ctrl+Right), distinct from bare swipe Back!
+        proc.handle_rbutton_down(500, 500, now=4.0)
+        desk_act = proc.handle_mouse_move(410, 502)
+        self.assertIsNotNone(desk_act)
+        self.assertEqual(desk_act.value, ["win", "ctrl", "right"])
+        self.assertIsNone(proc.handle_rbutton_up())
+
+        # Right-hold + swipe finger UP on glass surface (without moving mouse!) -> Win+Tab (Task View)
+        proc.handle_rbutton_down(500, 500, now=5.0)
+        proc.handle_wheel(False, 60, now=5.02)
+        glass_up = proc.handle_wheel(False, 60, now=5.04)
+        self.assertIsNotNone(glass_up)
+        self.assertEqual(glass_up.value, ["win", "tab"])
+        self.assertIsNone(proc.handle_rbutton_up())
+
 
 if __name__ == "__main__":
     unittest.main()
