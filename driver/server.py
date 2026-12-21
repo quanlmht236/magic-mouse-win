@@ -298,7 +298,11 @@ class MagicTouchServer:
             PORT,
             process_request=self.serve_http_request,
         ):
-            logger.info("MagicTouch Win (Magic Utilities Style) running at http://%s:%d", HOST, PORT)
+            url = f"http://{HOST}:{PORT}"
+            logger.info("MagicTouch Win (Magic Utilities Style) running at %s", url)
+            if IS_WINDOWS and os.environ.get("MAGICTOUCH_NO_BROWSER") != "1":
+                import webbrowser
+                webbrowser.open(url)
             await asyncio.Future()
 
 
