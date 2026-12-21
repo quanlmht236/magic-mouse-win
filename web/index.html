@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MagicTouch Win — Magic Utilities Style Driver cho Apple Magic Mouse 2 (2015)</title>
+  <meta name="description" content="Driver & Web App kiểu Magic Utilities cho Apple Magic Mouse 2 (2015, A1657) trên Windows 10/11: cuộn mượt có khóa trục & quán tính, click vùng giữa, cử chỉ đa điểm và hồ sơ theo từng ứng dụng." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- LEFT SIDEBAR (Magic Utilities Style) -->
+    <aside class="sidebar">
+      <div class="app-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="6" y="2" width="12" height="20" rx="6"/><line x1="12" y1="6" x2="12" y2="10"/></svg>
+        </div>
+        <div>
+          <h1 class="brand-title">MagicTouch Win</h1>
+          <p class="brand-ver">Magic Utilities Style · v1.2</p>
+        </div>
+      </div>
+
+      <div class="device-card">
+        <div class="device-row">
+          <span class="device-name" id="device-name">Magic Mouse 2 (2015)</span>
+          <span class="hz-badge" id="hz-badge">0 Hz</span>
+        </div>
+        <div class="device-meta" id="device-meta">Model A1657 · Bluetooth HID</div>
+        <div class="status-badge" id="connection-badge">
+          <span class="status-dot"></span>
+          <span id="connection-label">Chế độ Mô phỏng</span>
+        </div>
+        <div class="battery-bar-wrap" title="Pin Magic Mouse 2">
+          <span>Pin</span>
+          <div class="battery-track"><div class="battery-fill" id="battery-fill" style="width:84%"></div></div>
+          <span id="battery-text">84%</span>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="Danh mục cài đặt">
+        <button class="nav-btn active" type="button" data-view="overview">Tổng quan &amp; Bề mặt</button>
+        <button class="nav-btn" type="button" data-view="pointing">Con trỏ &amp; Click</button>
+        <button class="nav-btn" type="button" data-view="scrolling">Cuộn &amp; Quán tính</button>
+        <button class="nav-btn" type="button" data-view="gestures">Cử chỉ đa điểm</button>
+        <button class="nav-btn" type="button" data-view="profiles">Hồ sơ theo ứng dụng</button>
+        <button class="nav-btn" type="button" data-view="system">Giám sát HID &amp; Windows</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="footer-row">
+          <span>Kích hoạt Driver</span>
+          <label class="switch">
+            <input type="checkbox" id="cfg-enabled" checked />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+        <div class="footer-row">
+          <span>Giao diện Tối</span>
+          <label class="switch">
+            <input type="checkbox" id="theme-toggle" />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN PANEL -->
+    <main class="main-content">
+      <!-- VIEW 1: OVERVIEW & LIVE TOUCH SURFACE -->
+      <section class="view-section active" id="view-overview">
+        <div class="page-header">
+          <div>
+            <h2 class="page-title">Tổng quan thiết bị &amp; Bề mặt cảm ứng</h2>
+            <p class="page-subtitle">Xem trực tiếp vị trí ngón tay, vùng nhấn Trái / Giữa / Phải và thử cuộn mượt 2 chiều.</p>
+          </div>
+          <span class="hz-badge" id="active-profile-badge">Hồ sơ: Mặc định</span>
+        </div>
+
+        <div class="overview-grid">
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Apple Magic Mouse 2 (A1657)</h3>
+              <span class="device-meta" id="hand-mode-badge">Thuận tay phải</span>
+            </div>
+
+            <div class="mouse-stage">
+              <div class="magic-mouse-body" id="magic-mouse-surface">
+                <div class="click-zones">
+                  <div class="zone-col" id="zone-left">Trái</div>
+                  <div class="zone-col middle" id="zone-middle">Giữa</div>
+                  <div class="zone-col" id="zone-right">Phải</div>
+                </div>
+                <canvas class="touch-canvas" id="touch-canvas" width="332" height="588"></canvas>
+                <div class="mouse-apple-mark">A1657</div>
+              </div>
+              <div class="gesture-toast" id="gesture-toast">Kéo trực tiếp trên chuột ảo để thử cuộn &amp; cử chỉ</div>
+            </div>
+
+            <div class="sim-toolbar">
+              <div class="sim-row">
+                <span>Số ngón mô phỏng</span>
+                <div class="finger-picker">
+                  <button class="finger-btn active" type="button" data-fingers="1">1 ngón</button>
+                  <button class="finger-btn" type="button" data-fingers="2">2 ngón</button>
+                  <button class="finger-btn" type="button" data-fingers="3">3 ngón</button>
+                </div>
+              </div>
+              <div class="quick-tests">
+                <button class="chip-btn" type="button" id="btn-test-middle">Middle Click</button>
+                <button class="chip-btn" type="button" id="btn-test-2f">Vuốt 2 ngón</button>
+                <button class="chip-btn" type="button" id="btn-test-3f-up">Task View</button>
+                <button class="chip-btn" type="button" id="btn-test-zoom">Smart Zoom</button>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:16px;">
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">Vùng thử cuộn mượt 2 chiều &amp; Quán tính</h3>
+                <span class="hz-badge" id="scroll-coords">X: 0 · Y: 0</span>
+              </div>
+              <div class="scroll-sandbox">
+                <div class="scroll-content" id="scroll-content"></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3 class="card-title" style="margin-bottom:10px;">Tích hợp Windows &amp; Pin</h3>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-title">Khởi động cùng Windows</span>
+                  <span class="setting-desc">Tự chạy ngầm trên System Tray khi mở máy (giống Magic Utilities)</span>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="cfg-startup" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-title">Cảnh báo pin yếu</span>
+                  <span class="setting-desc">Báo màu đỏ khi pin Magic Mouse giảm dưới mức này</span>
+                </div>
+                <div class="slider-wrap">
+                  <input class="range-input" type="range" id="cfg-low_battery_alert" min="5" max="40" step="5" value="20" />
+                  <span class="slider-val" id="val-low_battery_alert">20%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: POINTING & CLICK -->
+      <section class="view-section" id="view-pointing">
+        <div class="page-header">
+          <div>
+            <h2 class="page-title">Con trỏ &amp; Click (Point &amp; Click)</h2>
+            <p class="page-subtitle">Cấu hình vùng nhấn chuột giữa, chế độ tay trái/phải và chạm nhẹ để click.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Chế độ thuận tay trái (Left-Handed)</span>
+              <span class="setting-desc">Đảo ngược vùng click Trái / Phải cho người dùng tay trái</span>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg-left_handed" /><span class="switch-slider"></span></label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Chạm nhẹ để Click (Tap to Click)</span>
+              <span class="setting-desc">Chạm 1 ngón nhẹ lên mặt kính thay vì nhấn lún công tắc cơ</span>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg-tap_to_click" /><span class="switch-slider"></span></label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Giả lập chuột giữa (Middle Click)</span>
+              <span class="setting-desc">Mở link tab mới, đóng tab trình duyệt hoặc xoay camera 3D</span>
+            </div>
+            <select class="select-input" id="cfg-middle_click_mode">
+              <option value="center_click">Nhấn vùng giữa (1 ngón)</option>
+              <option value="two_finger_click">Nhấn đồng thời 2 ngón</option>
+              <option value="three_finger_tap">Chạm nhẹ 3 ngón (Tap)</option>
+              <option value="two_finger_tap">Chạm nhẹ 2 ngón (Tap)</option>
+              <option value="off">Tắt</option>
+            </select>
+          </div>
+
+          <div class="setting-row" id="row-middle-zone">
+            <div class="setting-info">
+              <span class="setting-title">Độ rộng vùng nhấn chuột giữa</span>
+              <span class="setting-desc">Điều chỉnh vùng xanh giữa hai nút Trái / Phải trên mặt chuột</span>
+            </div>
+            <div class="slider-wrap">
+              <input class="range-input" type="range" id="cfg-middle_zone_width" min="150" max="600" step="25" value="350" />
+              <span class="slider-val" id="val-middle_zone_width">350</span>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Smart Zoom (Chạm đúp 1 ngón)</span>
+              <span class="setting-desc">Chạm nhẹ 2 lần để phóng to / thu về mặc định (Ctrl + + / Ctrl + 0)</span>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg-smart_zoom_enabled" checked /><span class="switch-slider"></span></label>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: SCROLLING & INERTIA -->
+      <section class="view-section" id="view-scrolling">
+        <div class="page-header">
+          <div>
+            <h2 class="page-title">Cuộn trang &amp; Quán tính</h2>
+            <p class="page-subtitle">Cuộn độ phân giải cao, khóa trục chống lệch chéo và vật lý quán tính 60Hz.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Cuộn mượt 1 ngón (Smooth Scroll)</span>
+              <span class="setting-desc">Vuốt 1 ngón trên mặt kính để cuộn mượt toàn hệ thống Windows</span>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg-scroll_enabled" checked /><span class="switch-slider"></span></label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Cuộn tự nhiên (Natural Scrolling)</span>
+              <span class="setting-desc">Trang di chuyển cùng hướng ngón tay giống macOS</span>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg-natural_scroll" checked /><span class="switch-slider"></span></label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Cuộn ngang (Horizontal Scroll)</span>
+              <span class="setting-desc">Vuốt trái/phải trong Excel, Figma, Premiere Timeline</span>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg-horizontal_scroll" checked /><span class="switch-slider"></span></label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Khóa trục thông minh (Scroll Axis Lock)</span>
+              <span class="setting-desc">Chống trượt ngang ngoài ý muốn khi bạn đang cuộn dọc (tính năng đặc trưng Magic Utilities)</span>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg-scroll_axis_lock" checked /><span class="switch-slider"></span></label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Tốc độ cuộn</span>
+              <span class="setting-desc">Điều chỉnh độ nhạy cuộn từ 4 (chậm) đến 63 (rất nhanh)</span>
+            </div>
+            <div class="slider-wrap">
+              <input class="range-input" type="range" id="cfg-scroll_speed" min="4" max="63" value="32" />
+              <span class="slider-val" id="val-scroll_speed">32</span>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Quán tính khi nhấc ngón tay (Momentum)</span>
+              <span class="setting-desc">Trang tiếp tục trôi mượt theo vận tốc vuốt sau khi thả tay</span>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg-momentum_enabled" checked /><span class="switch-slider"></span></label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Độ trôi quán tính (Glide Friction)</span>
+              <span class="setting-desc">Hệ số duy trì vận tốc (0.80 dừng nhanh – 0.96 trôi dài)</span>
+            </div>
+            <div class="slider-wrap">
+              <input class="range-input" type="range" id="cfg-momentum_friction" min="0.80" max="0.96" step="0.01" value="0.91" />
+              <span class="slider-val" id="val-momentum_friction">0.91</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: MULTI-TOUCH GESTURES -->
+      <section class="view-section" id="view-gestures">
+        <div class="page-header">
+          <div>
+            <h2 class="page-title">Cử chỉ đa điểm (Multi-Touch Gestures)</h2>
+            <p class="page-subtitle">Gán phím tắt Windows, chuyển Desktop ảo, điều khiển âm lượng &amp; nhạc cho thao tác 2–3 ngón.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Vuốt ngang 2 ngón (Trái / Phải)</span>
+              <span class="setting-desc">Quay lại / Tiến tới trang web, chuyển bài hát hoặc chuyển Desktop</span>
+            </div>
+            <select class="select-input" id="cfg-swipe_2f_horizontal">
+              <option value="browser_nav">Back / Forward (Alt + ← / →)</option>
+              <option value="virtual_desktop">Chuyển Virtual Desktop</option>
+              <option value="media_track">Chuyển bài hát (Prev / Next)</option>
+              <option value="alt_tab">Chuyển cửa sổ (Alt + Tab)</option>
+              <option value="off">Tắt</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Vuốt lên 3 ngón</span>
+              <span class="setting-desc">Mở Task View (Mission Control), phóng to cửa sổ hoặc tăng âm lượng</span>
+            </div>
+            <select class="select-input" id="cfg-swipe_3f_up">
+              <option value="task_view">Task View (Win + Tab)</option>
+              <option value="maximize">Phóng to cửa sổ (Win + ↑)</option>
+              <option value="volume_up">Tăng âm lượng (Volume Up)</option>
+              <option value="off">Tắt</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Vuốt xuống 3 ngón</span>
+              <span class="setting-desc">Hiện Desktop, thu nhỏ cửa sổ hoặc giảm âm lượng</span>
+            </div>
+            <select class="select-input" id="cfg-swipe_3f_down">
+              <option value="show_desktop">Hiện Desktop (Win + D)</option>
+              <option value="minimize">Thu nhỏ cửa sổ (Win + ↓)</option>
+              <option value="volume_down">Giảm âm lượng (Volume Down)</option>
+              <option value="off">Tắt</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Vuốt ngang 3 ngón (Trái / Phải)</span>
+              <span class="setting-desc">Chuyển nhanh giữa các Windows Virtual Desktops</span>
+            </div>
+            <select class="select-input" id="cfg-swipe_3f_horizontal">
+              <option value="virtual_desktop">Chuyển Virtual Desktop (Win+Ctrl+←/→)</option>
+              <option value="browser_nav">Back / Forward (Alt + ← / →)</option>
+              <option value="media_track">Chuyển bài hát (Prev / Next)</option>
+              <option value="off">Tắt</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Ngưỡng quãng đường vuốt</span>
+              <span class="setting-desc">Nhỏ hơn = nhận cử chỉ nhạy hơn</span>
+            </div>
+            <div class="slider-wrap">
+              <input class="range-input" type="range" id="cfg-swipe_threshold" min="240" max="700" step="20" value="420" />
+              <span class="slider-val" id="val-swipe_threshold">420</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: PER-APP PROFILES -->
+      <section class="view-section" id="view-profiles">
+        <div class="page-header">
+          <div>
+            <h2 class="page-title">Hồ sơ theo từng ứng dụng (Per-App Profiles)</h2>
+            <p class="page-subtitle">Tự động đổi tốc độ cuộn &amp; cử chỉ dựa trên cửa sổ Windows đang mở.</p>
+          </div>
+          <label class="switch" title="Bật/tắt tự động đổi hồ sơ theo ứng dụng">
+            <input type="checkbox" id="cfg-per_app_enabled" checked />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <div class="profile-grid" id="profile-grid"></div>
+      </section>
+
+      <!-- VIEW 6: HID INSPECTOR & WINDOWS SETUP -->
+      <section class="view-section" id="view-system">
+        <div class="page-header">
+          <div>
+            <h2 class="page-title">Giám sát HID &amp; Cài đặt Windows</h2>
+            <p class="page-subtitle">Nhật ký sự kiện thời gian thực, gói tin HID 0x12 và hướng dẫn đóng gói file .exe.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Nhật ký cử chỉ &amp; sự kiện</h3>
+            <button class="secondary-btn" type="button" id="btn-clear-log" style="padding:4px 10px;font-size:12px">Xóa log</button>
+          </div>
+          <div class="event-log" id="event-log"></div>
+
+          <h3 class="card-title" style="margin:14px 0 8px">Gói tin HID thô (Report ID 0x12 · Magic Mouse 2)</h3>
+          <div class="hex-box" id="raw-hex-box">Kéo trên chuột mô phỏng hoặc kết nối Magic Mouse 2 để xem gói tin...</div>
+
+          <div class="action-bar">
+            <button class="primary-btn" type="button" id="btn-webhid">Kết nối thử WebHID (Chrome/Edge)</button>
+            <button class="secondary-btn" type="button" id="btn-reset-config">Khôi phục mặc định</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:10px">Cài đặt &amp; Đóng gói ứng dụng trên Windows 10/11</h3>
+          <ol class="setup-steps">
+            <li>Ghép nối <strong>Apple Magic Mouse 2 (2015)</strong> qua <strong>Windows Settings → Bluetooth &amp; devices</strong>.</li>
+            <li>Chạy trực tiếp: nhấn đúp <code>start_windows.bat</code> (tự cài <code>hidapi</code>, <code>websockets</code>, <code>pystray</code> và hiện icon trên thanh System Tray).</li>
+            <li>Đóng gói thành file <code>MagicTouchWin.exe</code> chạy độc lập giống Magic Utilities: nhấn đúp <code>build_exe.bat</code>.</li>
+          </ol>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
