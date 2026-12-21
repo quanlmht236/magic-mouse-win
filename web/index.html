@@ -237,16 +237,16 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-title">Cuộn tự nhiên (Natural Scrolling)</span>
-              <span class="setting-desc">Trang di chuyển cùng hướng ngón tay giống macOS</span>
+              <span class="setting-title">Đảo chiều cuộn dọc (Natural Scrolling kiểu macOS)</span>
+              <span class="setting-desc">Bật nếu bạn muốn đảo ngược hướng cuộn dọc hiện tại của chuột</span>
             </div>
-            <label class="switch"><input type="checkbox" id="cfg-natural_scroll" checked /><span class="switch-slider"></span></label>
+            <label class="switch"><input type="checkbox" id="cfg-natural_scroll" /><span class="switch-slider"></span></label>
           </div>
 
           <div class="setting-row">
             <div class="setting-info">
               <span class="setting-title">Cuộn ngang (Horizontal Scroll)</span>
-              <span class="setting-desc">Vuốt trái/phải trong Excel, Figma, Premiere Timeline</span>
+              <span class="setting-desc">Tự động dùng cho Excel, Sheets, Figma, Photoshop (theo Hồ sơ ứng dụng)</span>
             </div>
             <label class="switch"><input type="checkbox" id="cfg-horizontal_scroll" checked /><span class="switch-slider"></span></label>
           </div>
@@ -254,7 +254,7 @@
           <div class="setting-row">
             <div class="setting-info">
               <span class="setting-title">Khóa trục thông minh (Scroll Axis Lock)</span>
-              <span class="setting-desc">Chống trượt ngang ngoài ý muốn khi bạn đang cuộn dọc (tính năng đặc trưng Magic Utilities)</span>
+              <span class="setting-desc">Chặn trượt ngang nhầm khi bạn đang đọc báo / cuộn dọc</span>
             </div>
             <label class="switch"><input type="checkbox" id="cfg-scroll_axis_lock" checked /><span class="switch-slider"></span></label>
           </div>
@@ -295,37 +295,53 @@
       <section class="view-section" id="view-gestures">
         <div class="page-header">
           <div>
-            <h2 class="page-title">Cử chỉ đa điểm (Multi-Touch Gestures)</h2>
-            <p class="page-subtitle">Gán phím tắt Windows, chuyển Desktop ảo, điều khiển âm lượng &amp; nhạc cho thao tác 2–3 ngón.</p>
+            <h2 class="page-title">Cử chỉ mặt kính cảm ứng (Không cần nhấn nút)</h2>
+            <p class="page-subtitle">Tận dụng cảm ứng mặt kính Magic Mouse 2 để vuốt Back/Forward, chuyển Desktop, Task View &amp; Hiện Desktop.</p>
           </div>
         </div>
 
         <div class="card">
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-title">Chế độ Apple Boot Camp Enhancer (Giữ chuột phải + Kéo)</span>
-              <span class="setting-desc">Bấm nhanh chuột phải vẫn mở menu bình thường. Giữ chuột phải + kéo Trái/Phải/Lên/Xuống để kích hoạt cử chỉ bên dưới; Giữ phải + Click trái = Middle Click.</span>
+              <span class="setting-title">Vuốt nhẹ mặt kính Trái / Phải → Cử chỉ (Không cần bấm nút)</span>
+              <span class="setting-desc">Vuốt ngang mặt kính để Back/Forward hoặc chuyển Desktop (riêng Excel &amp; Figma tự động giữ cuộn ngang bảng tính!)</span>
             </div>
-            <label class="switch"><input type="checkbox" id="cfg-bootcamp_right_gestures" /><span class="switch-slider"></span></label>
+            <label class="switch"><input type="checkbox" id="cfg-touch_hswipe_gesture" checked /><span class="switch-slider"></span></label>
           </div>
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-title">Vuốt ngang 2 ngón / Giữ phải + Kéo Trái-Phải</span>
-              <span class="setting-desc">Quay lại / Tiến tới trang web, chuyển bài hát hoặc chuyển Desktop</span>
+              <span class="setting-title">Hành động khi Vuốt nhẹ mặt kính Trái / Phải</span>
+              <span class="setting-desc">Quay lại / Tiến tới trang web, chuyển Virtual Desktop hoặc chuyển bài hát</span>
             </div>
             <select class="select-input" id="cfg-swipe_2f_horizontal">
               <option value="browser_nav">Back / Forward (Alt + ← / →)</option>
-              <option value="virtual_desktop">Chuyển Virtual Desktop</option>
+              <option value="virtual_desktop">Chuyển Virtual Desktop (Win+Ctrl+←/→)</option>
               <option value="media_track">Chuyển bài hát (Prev / Next)</option>
               <option value="alt_tab">Chuyển cửa sổ (Alt + Tab)</option>
-              <option value="off">Tắt</option>
+              <option value="off">Tắt (Chỉ cuộn ngang thông thường)</option>
             </select>
           </div>
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-title">Vuốt lên 3 ngón</span>
+              <span class="setting-title">Đảo chiều vuốt ngang Trái / Phải</span>
+              <span class="setting-desc">Bật nếu bạn muốn đảo ngược hướng Back/Forward hoặc hướng chuyển Desktop</span>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg-invert_hswipe" /><span class="switch-slider"></span></label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Giữ phím Alt + Vuốt nhẹ mặt kính Lên / Xuống / Ngang</span>
+              <span class="setting-desc">Không cần bấm chuột: Giữ Alt trên bàn phím + vuốt mặt kính để mở Task View, Hiện Desktop hoặc chuyển Virtual Desktop</span>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg-alt_touch_gestures" checked /><span class="switch-slider"></span></label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Alt + Vuốt mặt kính Lên (hoặc Vuốt lên 3 ngón)</span>
               <span class="setting-desc">Mở Task View (Mission Control), phóng to cửa sổ hoặc tăng âm lượng</span>
             </div>
             <select class="select-input" id="cfg-swipe_3f_up">
@@ -338,7 +354,7 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-title">Vuốt xuống 3 ngón</span>
+              <span class="setting-title">Alt + Vuốt mặt kính Xuống (hoặc Vuốt xuống 3 ngón)</span>
               <span class="setting-desc">Hiện Desktop, thu nhỏ cửa sổ hoặc giảm âm lượng</span>
             </div>
             <select class="select-input" id="cfg-swipe_3f_down">
@@ -351,8 +367,8 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-title">Vuốt ngang 3 ngón (Trái / Phải)</span>
-              <span class="setting-desc">Chuyển nhanh giữa các Windows Virtual Desktops</span>
+              <span class="setting-title">Alt + Vuốt mặt kính Trái / Phải</span>
+              <span class="setting-desc">Chuyển nhanh giữa các Windows Virtual Desktops (dùng được ngay cả trong Excel/Chrome)</span>
             </div>
             <select class="select-input" id="cfg-swipe_3f_horizontal">
               <option value="virtual_desktop">Chuyển Virtual Desktop (Win+Ctrl+←/→)</option>
@@ -364,13 +380,21 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-title">Ngưỡng quãng đường vuốt</span>
-              <span class="setting-desc">Nhỏ hơn = nhận cử chỉ nhạy hơn</span>
+              <span class="setting-title">Độ nhạy quãng đường vuốt</span>
+              <span class="setting-desc">Nhỏ hơn = vuốt nhẹ đã nhận cử chỉ; Lớn hơn = cần vuốt dài hơn</span>
             </div>
             <div class="slider-wrap">
-              <input class="range-input" type="range" id="cfg-swipe_threshold" min="100" max="500" step="20" value="240" />
-              <span class="slider-val" id="val-swipe_threshold">240</span>
+              <input class="range-input" type="range" id="cfg-swipe_threshold" min="100" max="500" step="20" value="220" />
+              <span class="slider-val" id="val-swipe_threshold">220</span>
             </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title">Tùy chọn phụ: Giữ chuột phải + Kéo chuột (Dùng 1 tay)</span>
+              <span class="setting-desc">Tắt mặc định. Bật lên nếu muốn giữ chuột phải + lắc nhẹ chuột để mở Task View / Desktop mà không cần phím Alt</span>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg-bootcamp_right_gestures" /><span class="switch-slider"></span></label>
           </div>
         </div>
       </section>

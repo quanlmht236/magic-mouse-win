@@ -1,17 +1,26 @@
 """
-Windows Low-Level Mouse Hook (WH_MOUSE_LL) — Apple Boot Camp Enhancer Mode.
+Windows Low-Level Mouse Hook (WH_MOUSE_LL) — Touch-Scroll Gesture & Boot Camp Enhancer.
 
-Works seamlessly on top of Apple's free, signed Boot Camp driver (`AppleWirelessMouse64.exe`):
-1. Natural Scrolling & Speed Scaling + Per-App Profiles on WM_MOUSEWHEEL / WM_MOUSEHWHEEL.
-2. Smooth 60Hz Scroll Momentum (inertia) injected cleanly via a background thread.
-3. Right-Click + Left-Click Chord -> Middle Click (open/close browser tabs, 3D orbit).
-4. Right-Hold + Swipe Gestures (Mouse Gestures):
-   - Hold Right Button + Drag Left/Right -> Back/Forward, Virtual Desktop, or Media Prev/Next
-   - Hold Right Button + Drag Up/Down    -> Task View (Win+Tab), Show Desktop (Win+D), Volume, etc.
-   - Quick Right-Click (< 34px move)     -> Normal Windows right-click context menu!
+Designed specifically to unlock touch gestures on top of Apple's signed `AppleWirelessMouse.sys`
+WITHOUT needing to hold or press mouse buttons:
+1. Touch-Swipe Left / Right (`WM_MOUSEHWHEEL` from glass surface):
+   - Directly triggers `swipe_2f_horizontal` (Browser Back/Forward `Alt+←/→`, Virtual Desktop
+     `Win+Ctrl+←/→`, Media Track, or `Alt+Tab`).
+   - Automatically falls back to smooth horizontal scrolling in Excel, Google Sheets, Figma,
+     Photoshop, Blender (via Per-App Profiles where `swipe_2f_horizontal == "off"`).
+   - Smart Scroll Axis Lock blocks stray horizontal drift while scrolling vertically so
+     vertical reading never accidentally triggers Back/Forward!
+2. `Alt` + Touch-Swipe Up / Down / Left / Right on glass surface:
+   - `Alt` + Touch-Swipe Up    -> `swipe_3f_up` (Task View `Win+Tab`)
+   - `Alt` + Touch-Swipe Down  -> `swipe_3f_down` (Show Desktop `Win+D`)
+   - `Alt` + Touch-Swipe L/R   -> `swipe_3f_horizontal` (Switch Virtual Desktop `Win+Ctrl+←/→`)
+3. Vertical Touch Scroll (`WM_MOUSEWHEEL`):
+   - Natural Scrolling toggle, Per-App speed scaling, and smooth 60Hz scroll inertia (Momentum).
+4. Optional Middle Click & Right-Drag fallback:
+   - Left + Right button chord -> Middle Click.
 
-All SendInput dispatches run on a worker thread (never blocking WH_MOUSE_LL) and are tagged
-with `MAGIC_EXTRA_INFO` so the hook never re-intercepts its own injected events.
+All 64-bit Win32 `ctypes` `argtypes`/`restype` are strictly defined so `GetMessageW` and
+`SetWindowsHookExW` run reliably on 64-bit Python 3.12+ on Windows 10/11.
 """
 
 from __future__ import annotations
@@ -20,38 +29,62 @@ import ctypes
 import logging
 import math
 import queue
-import sys
 import threading
 import time
 from typing import Callable, Optional
 
 from gestures import DriverConfig, GestureAction, GestureEngine
-from win_input import IS_WINDOWS, MAGIC_EXTRA_INFO, WindowsInputInjector, get_active_window_title
+from win_input import (
+    IS_WINDOWS,
+    MAGIC_EXTRA_INFO,
+    WindowsInputInjector,
+    get_active_window_title,
+    is_alt_pressed,
+)
 
 logger = logging.getLogger("magictouch.mouse_hook")
 
 WM_LBUTTONDOWN = 0x0201
+WM_LBUTTONUP = 0x0202
 WM_RBUTTONDOWN = 0x0204
 WM_RBUTTONUP = 0x0205
 WM_MOUSEMOVE = 0x0200
 WM_MOUSEWHEEL = 0x020A
 WM_MOUSEHWHEEL = 0x020E
 WH_MOUSE_LL = 14
-LLMHF_INJECTED = 0x00000001
 
 
 class BootCampGestureProcessor:
-    """Pure-Python stateful logic for Boot Camp Enhancer (unit-testable on any OS)."""
+    """Pure-Python stateful touch-scroll & gesture processor (unit-testable on any OS)."""
+
+    STROKE_RESET_GAP = 0.22  # Seconds of silence before treating touch scroll as a new stroke
 
     def __init__(self, config: DriverConfig) -> None:
         self.config = config
+        self.active_profile: str = "default"
+
+        # Touch-scroll stroke & Axis Lock state
+        self._last_wheel_any_ts: float = 0.0
+        self._stroke_v_abs: float = 0.0
+        self._stroke_h_abs: float = 0.0
+        self._stroke_axis: Optional[str] = None  # None | 'v' | 'h'
+        self._h_signed_accum: float = 0.0
+        self._v_alt_signed_accum: float = 0.0
+        self._stroke_gesture_fired: bool = False
+        self._gesture_cooldown_until: float = 0.0
+
+        # Momentum state
+        self.momentum_v: float = 0.0
+        self.momentum_h: float = 0.0
+        self._last_v_ts: float = 0.0
+        self._last_h_ts: float = 0.0
+
+        # Button / chord / optional right-drag state
+        self.left_down: bool = False
+        self.left_down_ts: float = 0.0
         self.right_down: bool = False
         self.right_origin = (0, 0)
         self.right_gesture_fired: bool = False
-        self.momentum_v: float = 0.0
-        self.momentum_h: float = 0.0
-        self._last_wheel_ts: float = 0.0
-        self.active_profile: str = "default"
 
     def update_config(self, config: DriverConfig) -> None:
         self.config = config
@@ -59,49 +92,174 @@ class BootCampGestureProcessor:
             self.momentum_v = 0.0
             self.momentum_h = 0.0
 
+    def _reset_stroke_if_needed(self, ts: float) -> None:
+        if ts - self._last_wheel_any_ts > self.STROKE_RESET_GAP:
+            self._stroke_v_abs = 0.0
+            self._stroke_h_abs = 0.0
+            self._stroke_axis = None
+            self._h_signed_accum = 0.0
+            self._v_alt_signed_accum = 0.0
+            self._stroke_gesture_fired = False
+        self._last_wheel_any_ts = ts
+
     def handle_wheel(
-        self, is_horizontal: bool, raw_delta: int, window_title: str = "", now: Optional[float] = None
+        self,
+        is_horizontal: bool,
+        raw_delta: int,
+        window_title: str = "",
+        now: Optional[float] = None,
+        alt_held: bool = False,
     ) -> Optional[GestureAction]:
-        if not (self.config.enabled and self.config.scroll_enabled):
+        if not self.config.enabled or raw_delta == 0:
             return None
+
+        ts = now if now is not None else time.monotonic()
+        self._reset_stroke_if_needed(ts)
 
         eff_cfg, pid = self.config.resolve_for_window(window_title)
         self.active_profile = pid
-        if is_horizontal and not eff_cfg.horizontal_scroll:
-            return GestureAction("suppress", 0, "Chặn cuộn ngang (theo hồ sơ)", "hook")
 
-        # Apple Boot Camp defaults to classic Windows scroll direction; flip when Natural Scroll is ON
+        # Threshold in Windows wheel units (120 = 1 standard notch; Magic Mouse streams fine steps 8..60)
+        swipe_wheel_thresh = max(48, int(round(eff_cfg.swipe_threshold * 0.45)))
+
+        # ------------------------------------------------------------
+        # A. Alt + Touch Swipe on glass surface -> 3-Finger Gestures!
+        # ------------------------------------------------------------
+        if alt_held and eff_cfg.alt_touch_gestures:
+            self.momentum_v = 0.0
+            self.momentum_h = 0.0
+            if self._stroke_gesture_fired or ts < self._gesture_cooldown_until:
+                return GestureAction("suppress", 0, "", "alt_swipe")
+
+            if is_horizontal:
+                self._h_signed_accum += raw_delta
+                if abs(self._h_signed_accum) >= swipe_wheel_thresh:
+                    going_right = (self._h_signed_accum > 0)
+                    if eff_cfg.invert_hswipe:
+                        going_right = not going_right
+                    act = GestureEngine._resolve_horizontal_action(
+                        eff_cfg.swipe_3f_horizontal, going_right, 3
+                    )
+                    if act:
+                        act.label = act.label.replace("Vuốt 3 ngón", "Alt + Vuốt mặt kính")
+                        act.source = "touch_swipe"
+                        self._stroke_gesture_fired = True
+                        self._gesture_cooldown_until = ts + 0.42
+                        return act
+            else:
+                self._v_alt_signed_accum += raw_delta
+                if abs(self._v_alt_signed_accum) >= swipe_wheel_thresh:
+                    # Boot Camp raw_delta > 0 when pushing finger UP
+                    going_up = self._v_alt_signed_accum > 0
+                    mode = eff_cfg.swipe_3f_up if going_up else eff_cfg.swipe_3f_down
+                    act = GestureEngine._resolve_vertical_3f_action(mode, "up" if going_up else "down")
+                    if act:
+                        act.label = act.label.replace("Vuốt 3 ngón", "Alt + Vuốt mặt kính")
+                        act.source = "touch_swipe"
+                        self._stroke_gesture_fired = True
+                        self._gesture_cooldown_until = ts + 0.42
+                        return act
+            return GestureAction("suppress", 0, "", "alt_swipe")
+
+        # ------------------------------------------------------------
+        # B. Update Stroke Energy & Smart Axis Lock
+        # ------------------------------------------------------------
+        if is_horizontal:
+            self._stroke_h_abs += abs(raw_delta)
+        else:
+            self._stroke_v_abs += abs(raw_delta)
+
+        if eff_cfg.scroll_axis_lock and self._stroke_axis is None:
+            if self._stroke_v_abs >= 48 and self._stroke_v_abs > self._stroke_h_abs * 1.35:
+                self._stroke_axis = "v"
+            elif self._stroke_h_abs >= 48 and self._stroke_h_abs > self._stroke_v_abs * 1.35:
+                self._stroke_axis = "h"
+
+        # Swallow stray cross-axis drift when axis is locked
+        if is_horizontal and self._stroke_axis == "v":
+            return GestureAction("suppress", 0, "", "axis_lock")
+        if (not is_horizontal) and self._stroke_axis == "h":
+            return GestureAction("suppress", 0, "", "axis_lock")
+
+        # ------------------------------------------------------------
+        # C. Bare Horizontal Touch Swipe -> Back/Forward or Desktop!
+        # ------------------------------------------------------------
+        if is_horizontal and eff_cfg.touch_hswipe_gesture and eff_cfg.swipe_2f_horizontal != "off":
+            self.momentum_h = 0.0
+            if self._stroke_gesture_fired or ts < self._gesture_cooldown_until:
+                return GestureAction("suppress", 0, "", "hswipe_cooldown")
+
+            # Require horizontal motion to clearly dominate vertical motion
+            if self._stroke_v_abs > self._stroke_h_abs * 0.85 and self._stroke_v_abs > 30:
+                return GestureAction("suppress", 0, "", "hswipe_guard")
+
+            self._h_signed_accum += raw_delta
+            if abs(self._h_signed_accum) >= swipe_wheel_thresh:
+                going_right = self._h_signed_accum > 0
+                if eff_cfg.invert_hswipe:
+                    going_right = not going_right
+                act = GestureEngine._resolve_horizontal_action(
+                    eff_cfg.swipe_2f_horizontal, going_right, 2
+                )
+                if act:
+                    act.label = act.label.replace("Vuốt 2 ngón", "Vuốt ngang mặt kính")
+                    act.source = "touch_swipe"
+                    self._stroke_gesture_fired = True
+                    self._gesture_cooldown_until = ts + 0.38
+                    return act
+            return GestureAction("suppress", 0, "", "hswipe_accum")
+
+        # ------------------------------------------------------------
+        # D. Smooth Vertical & Horizontal Scroll (with Momentum)
+        # ------------------------------------------------------------
+        if not eff_cfg.scroll_enabled:
+            return None
+        if is_horizontal and not eff_cfg.horizontal_scroll:
+            return GestureAction("suppress", 0, "", "hscroll_off")
+
         sign = -1 if eff_cfg.natural_scroll else 1
         scale = max(0.25, eff_cfg.scroll_speed / 32.0)
+
+        # Optimization: if user wants exact default speed (32), no inversion, and no momentum,
+        # let native Boot Camp wheel event pass straight through with zero latency!
+        if sign == 1 and abs(scale - 1.0) < 0.05 and not eff_cfg.momentum_enabled:
+            return None
+
         new_delta = int(round(raw_delta * sign * scale))
         if new_delta == 0:
             new_delta = 1 if (raw_delta * sign) > 0 else -1
 
-        ts = now if now is not None else time.monotonic()
         if eff_cfg.momentum_enabled:
-            dt = max(0.015, min(0.25, ts - self._last_wheel_ts))
-            boost = min(900.0, abs(new_delta) / dt * 0.35)
-            signed_boost = boost if new_delta > 0 else -boost
             if is_horizontal:
-                self.momentum_h = self.momentum_h * 0.4 + signed_boost * 0.6
+                dt = max(0.012, min(0.20, ts - self._last_h_ts))
+                self._last_h_ts = ts
+                boost = min(850.0, abs(new_delta) / dt * 0.28)
+                self.momentum_h = self.momentum_h * 0.45 + (boost if new_delta > 0 else -boost) * 0.55
             else:
-                self.momentum_v = self.momentum_v * 0.4 + signed_boost * 0.6
-        self._last_wheel_ts = ts
+                dt = max(0.012, min(0.20, ts - self._last_v_ts))
+                self._last_v_ts = ts
+                boost = min(850.0, abs(new_delta) / dt * 0.28)
+                self.momentum_v = self.momentum_v * 0.45 + (boost if new_delta > 0 else -boost) * 0.55
 
         kind = "scroll_h" if is_horizontal else "scroll_v"
         label = f"Cuộn {'ngang' if is_horizontal else 'dọc'} {new_delta:+d}"
-        return GestureAction(kind, new_delta, label, "bootcamp")
+        return GestureAction(kind, new_delta, label, "bootcamp_scroll")
 
-    def tick_momentum(self, dt: float = 1.0 / 60.0) -> list[GestureAction]:
+    def tick_momentum(self, dt: float = 1.0 / 60.0, now: Optional[float] = None) -> list[GestureAction]:
         if not (self.config.enabled and self.config.scroll_enabled and self.config.momentum_enabled):
             self.momentum_v = 0.0
             self.momentum_h = 0.0
             return []
 
+        ts = now if now is not None else time.monotonic()
+        # Only glide AFTER finger stops actively sending wheel packets (> 65ms)
+        if (ts - self._last_wheel_any_ts) < 0.065:
+            return []
+
         actions: list[GestureAction] = []
         decay = self.config.momentum_friction ** (dt * 60.0)
 
-        if abs(self.momentum_v) >= 18.0:
+        if abs(self.momentum_v) >= 22.0:
             step = int(round(self.momentum_v * dt))
             if step != 0:
                 actions.append(GestureAction("scroll_v", step, f"Quán tính dọc {step:+d}", "momentum"))
@@ -109,7 +267,7 @@ class BootCampGestureProcessor:
         else:
             self.momentum_v = 0.0
 
-        if self.config.horizontal_scroll and abs(self.momentum_h) >= 18.0:
+        if self.config.horizontal_scroll and abs(self.momentum_h) >= 22.0:
             step = int(round(self.momentum_h * dt))
             if step != 0:
                 actions.append(GestureAction("scroll_h", step, f"Quán tính ngang {step:+d}", "momentum"))
@@ -119,32 +277,45 @@ class BootCampGestureProcessor:
 
         return actions
 
-    def handle_rbutton_down(self, x: int, y: int) -> bool:
-        """Returns True if the event should be swallowed to watch for a gesture or chord."""
+    # Optional Right-Click Chord & Drag fallback
+    def handle_lbutton_down(self, now: Optional[float] = None) -> Optional[GestureAction]:
+        ts = now if now is not None else time.monotonic()
+        self.left_down = True
+        self.left_down_ts = ts
+        if self.config.enabled and self.right_down and not self.right_gesture_fired:
+            if self.config.middle_click_mode != "off":
+                self.right_gesture_fired = True
+                return GestureAction("middle_click", True, "Middle Click (Tổ hợp Trái + Phải)", "chord")
+        return None
+
+    def handle_lbutton_up(self) -> None:
+        self.left_down = False
+
+    def handle_rbutton_down(self, x: int, y: int, now: Optional[float] = None) -> tuple[bool, Optional[GestureAction]]:
+        """Returns (swallow, optional_immediate_action)."""
+        ts = now if now is not None else time.monotonic()
+        self.momentum_v = 0.0
+        self.momentum_h = 0.0
+
+        # Simultaneous Left + Right click within 150ms -> Middle Click!
+        if self.config.enabled and self.left_down and (ts - self.left_down_ts) <= 0.18:
+            if self.config.middle_click_mode != "off":
+                return True, GestureAction("middle_click", True, "Middle Click (Nhấn đồng thời Trái + Phải)", "chord")
+
         if not (self.config.enabled and self.config.bootcamp_right_gestures):
-            return False
+            return False, None
+
         self.right_down = True
         self.right_origin = (x, y)
         self.right_gesture_fired = False
-        self.momentum_v = 0.0
-        self.momentum_h = 0.0
-        return True
-
-    def handle_lbutton_down_while_right(self) -> Optional[GestureAction]:
-        """Right + Left chord -> Middle Click."""
-        if not (self.config.enabled and self.right_down and not self.right_gesture_fired):
-            return None
-        if self.config.middle_click_mode == "off":
-            return None
-        self.right_gesture_fired = True
-        return GestureAction("middle_click", True, "Middle Click (Giữ phải + Click trái)", "chord")
+        return True, None
 
     def handle_mouse_move(self, x: int, y: int, window_title: str = "") -> Optional[GestureAction]:
         if not (self.config.enabled and self.right_down and not self.right_gesture_fired):
             return None
 
         dx = x - self.right_origin[0]
-        dy = self.right_origin[1] - y  # Up is positive
+        dy = self.right_origin[1] - y
         dist = math.hypot(dx, dy)
         thresh_px = max(28, int(self.config.swipe_threshold * 0.22))
         if dist < thresh_px:
@@ -176,23 +347,24 @@ class BootCampGestureProcessor:
         self.right_down = False
         self.right_gesture_fired = False
         if not was_fired:
-            # Normal quick right click!
             return GestureAction("right_click", True, "Click chuột phải", "passthrough")
         return None
 
 
 class WindowsMouseHook:
-    """Runs WH_MOUSE_LL on Windows to enhance Apple Boot Camp Magic Mouse driver."""
+    """Runs 64-bit hardened WH_MOUSE_LL hook on Windows 10/11."""
 
     def __init__(
         self,
         config: DriverConfig,
         injector: WindowsInputInjector,
         on_action: Callable[[GestureAction], None],
+        on_touch_activity: Optional[Callable[[int, bool, int], None]] = None,
     ) -> None:
         self.processor = BootCampGestureProcessor(config)
         self.injector = injector
         self._on_action = on_action
+        self._on_touch_activity = on_touch_activity
         self._queue: "queue.Queue[GestureAction]" = queue.Queue()
         self._stop_event = threading.Event()
         self._hook_thread: Optional[threading.Thread] = None
@@ -200,6 +372,7 @@ class WindowsMouseHook:
         self._momentum_thread: Optional[threading.Thread] = None
         self._hook_id = None
         self._hook_proc_ref = None
+        self._hook_thread_id: int = 0
         self.active: bool = False
 
     def update_config(self, config: DriverConfig) -> None:
@@ -220,11 +393,17 @@ class WindowsMouseHook:
 
     def stop(self) -> None:
         self._stop_event.set()
-        if IS_WINDOWS and self._hook_id:
-            try:
-                ctypes.windll.user32.UnhookWindowsHookEx(self._hook_id)
-            except Exception:
-                pass
+        if IS_WINDOWS:
+            if self._hook_id:
+                try:
+                    ctypes.windll.user32.UnhookWindowsHookEx(self._hook_id)
+                except Exception:
+                    pass
+            if self._hook_thread_id:
+                try:
+                    ctypes.windll.user32.PostThreadMessageW(self._hook_thread_id, 0x0012, 0, 0)  # WM_QUIT
+                except Exception:
+                    pass
 
     def _enqueue(self, action: GestureAction) -> None:
         if action.kind == "suppress":
@@ -238,11 +417,13 @@ class WindowsMouseHook:
             except queue.Empty:
                 continue
             try:
+                if act.kind not in ("scroll_v", "scroll_h") and act.source != "passthrough":
+                    logger.info("Touch Gesture triggered: %s -> %s", act.label, act.value)
                 self.injector.execute(act)
                 if act.source != "passthrough":
                     self._on_action(act)
             except Exception as exc:
-                logger.debug("Hook worker error: %s", exc)
+                logger.warning("Hook worker error: %s", exc)
 
     def _momentum_loop(self) -> None:
         dt = 1.0 / 60.0
@@ -255,6 +436,9 @@ class WindowsMouseHook:
     def _hook_loop(self) -> None:
         from ctypes import wintypes
 
+        ULONG_PTR = ctypes.c_ulonglong if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_ulong
+        LRESULT = ctypes.c_ssize_t
+
         class POINT(ctypes.Structure):
             _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
 
@@ -264,84 +448,134 @@ class WindowsMouseHook:
                 ("mouseData", wintypes.DWORD),
                 ("flags", wintypes.DWORD),
                 ("time", wintypes.DWORD),
-                ("dwExtraInfo", ctypes.c_ulonglong if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_ulong),
+                ("dwExtraInfo", ULONG_PTR),
             ]
 
-        LRESULT = ctypes.c_ssize_t
         HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
 
         user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+
         user32.SetWindowsHookExW.argtypes = (ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD)
         user32.SetWindowsHookExW.restype = wintypes.HHOOK
         user32.CallNextHookEx.argtypes = (wintypes.HHOOK, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
         user32.CallNextHookEx.restype = LRESULT
+        user32.UnhookWindowsHookEx.argtypes = (wintypes.HHOOK,)
+        user32.UnhookWindowsHookEx.restype = wintypes.BOOL
+        user32.GetMessageW.argtypes = (ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT)
+        user32.GetMessageW.restype = wintypes.BOOL
+        user32.TranslateMessage.argtypes = (ctypes.POINTER(wintypes.MSG),)
+        user32.TranslateMessage.restype = wintypes.BOOL
+        user32.DispatchMessageW.argtypes = (ctypes.POINTER(wintypes.MSG),)
+        user32.DispatchMessageW.restype = LRESULT
+        kernel32.GetCurrentThreadId.argtypes = ()
+        kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+
+        self._hook_thread_id = int(kernel32.GetCurrentThreadId())
 
         last_title_ts = [0.0]
         cached_title = [""]
+        logged_v = [False]
+        logged_h = [False]
+        wheel_count = [0]
+        last_hz_ts = [time.monotonic()]
+        current_hz = [0]
 
         def get_cached_title() -> str:
             now = time.monotonic()
-            if now - last_title_ts[0] >= 0.4:
+            if now - last_title_ts[0] >= 0.35:
                 cached_title[0] = get_active_window_title()
                 last_title_ts[0] = now
             return cached_title[0]
 
         def low_level_mouse_proc(nCode, wParam, lParam):
-            if nCode >= 0:
-                info = ctypes.cast(lParam, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
-                # Never intercept our own injected SendInput events
-                if info.dwExtraInfo == MAGIC_EXTRA_INFO or (info.flags & LLMHF_INJECTED):
-                    return user32.CallNextHookEx(self._hook_id, nCode, wParam, lParam)
+            try:
+                if nCode >= 0 and lParam:
+                    addr = lParam & 0xFFFFFFFFFFFFFFFF
+                    info = MSLLHOOKSTRUCT.from_address(addr)
 
-                if wParam in (WM_MOUSEWHEEL, WM_MOUSEHWHEEL):
-                    raw_delta = ctypes.c_short((info.mouseData >> 16) & 0xFFFF).value
-                    act = self.processor.handle_wheel(
-                        is_horizontal=(wParam == WM_MOUSEHWHEEL),
-                        raw_delta=raw_delta,
-                        window_title=get_cached_title(),
-                    )
-                    if act is not None:
-                        self._enqueue(act)
-                        return 1  # Swallow original wheel and replace with enhanced scroll
+                    # Only skip events injected by MagicTouch Win itself!
+                    if info.dwExtraInfo == MAGIC_EXTRA_INFO:
+                        return user32.CallNextHookEx(self._hook_id, nCode, wParam, lParam)
 
-                elif wParam == WM_RBUTTONDOWN:
-                    if self.processor.handle_rbutton_down(info.pt.x, info.pt.y):
-                        return 1
+                    if wParam in (WM_MOUSEWHEEL, WM_MOUSEHWHEEL):
+                        is_horiz = (wParam == WM_MOUSEHWHEEL)
+                        raw_delta = ctypes.c_short((info.mouseData >> 16) & 0xFFFF).value
 
-                elif wParam == WM_LBUTTONDOWN:
-                    act = self.processor.handle_lbutton_down_while_right()
-                    if act is not None:
-                        self._enqueue(act)
-                        return 1
+                        if is_horiz and not logged_h[0]:
+                            logged_h[0] = True
+                            logger.info("Detected Magic Mouse horizontal touch swipe (WM_MOUSEHWHEEL delta=%+d)!", raw_delta)
+                        elif (not is_horiz) and not logged_v[0]:
+                            logged_v[0] = True
+                            logger.info("Detected Magic Mouse vertical touch scroll (WM_MOUSEWHEEL delta=%+d)!", raw_delta)
 
-                elif wParam == WM_MOUSEMOVE:
-                    if self.processor.right_down:
-                        act = self.processor.handle_mouse_move(info.pt.x, info.pt.y, get_cached_title())
+                        wheel_count[0] += 1
+                        now_ts = time.monotonic()
+                        if now_ts - last_hz_ts[0] >= 0.5:
+                            current_hz[0] = int(round(wheel_count[0] / (now_ts - last_hz_ts[0])))
+                            wheel_count[0] = 0
+                            last_hz_ts[0] = now_ts
+                        if self._on_touch_activity is not None:
+                            self._on_touch_activity(max(30, current_hz[0]), is_horiz, raw_delta)
+
+                        act = self.processor.handle_wheel(
+                            is_horizontal=is_horiz,
+                            raw_delta=raw_delta,
+                            window_title=get_cached_title(),
+                            alt_held=is_alt_pressed(),
+                        )
                         if act is not None:
                             self._enqueue(act)
+                            return 1  # Swallow original wheel event
 
-                elif wParam == WM_RBUTTONUP:
-                    if self.processor.right_down:
-                        act = self.processor.handle_rbutton_up()
+                    elif wParam == WM_LBUTTONDOWN:
+                        act = self.processor.handle_lbutton_down()
                         if act is not None:
                             self._enqueue(act)
-                        return 1
+                            return 1
+
+                    elif wParam == WM_LBUTTONUP:
+                        self.processor.handle_lbutton_up()
+
+                    elif wParam == WM_RBUTTONDOWN:
+                        swallow, act = self.processor.handle_rbutton_down(info.pt.x, info.pt.y)
+                        if act is not None:
+                            self._enqueue(act)
+                        if swallow:
+                            return 1
+
+                    elif wParam == WM_MOUSEMOVE:
+                        if self.processor.right_down:
+                            act = self.processor.handle_mouse_move(info.pt.x, info.pt.y, get_cached_title())
+                            if act is not None:
+                                self._enqueue(act)
+
+                    elif wParam == WM_RBUTTONUP:
+                        if self.processor.right_down:
+                            act = self.processor.handle_rbutton_up()
+                            if act is not None:
+                                self._enqueue(act)
+                            return 1
+            except Exception as exc:
+                logger.error("WH_MOUSE_LL callback exception: %s", exc)
 
             return user32.CallNextHookEx(self._hook_id, nCode, wParam, lParam)
 
         self._hook_proc_ref = HOOKPROC(low_level_mouse_proc)
         self._hook_id = user32.SetWindowsHookExW(WH_MOUSE_LL, self._hook_proc_ref, None, 0)
         if not self._hook_id:
-            logger.warning("Failed to install WH_MOUSE_LL hook.")
+            err = ctypes.get_last_error()
+            logger.error("Failed to install WH_MOUSE_LL hook (err=%s).", err)
             return
 
         self.active = True
-        logger.info("Windows Boot Camp Enhancer Hook (WH_MOUSE_LL) active!")
+        logger.info("MagicTouch Win Touch-Scroll Hook (WH_MOUSE_LL) active & listening!")
 
         msg = wintypes.MSG()
         while not self._stop_event.is_set():
             res = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
-            if res <= 0:
+            if res == 0 or res == -1:
+                logger.warning("WH_MOUSE_LL GetMessageW exited with res=%s", res)
                 break
             user32.TranslateMessage(ctypes.byref(msg))
             user32.DispatchMessageW(ctypes.byref(msg))

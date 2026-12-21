@@ -119,8 +119,51 @@ class TestBootCampEnhancer(unittest.TestCase):
         self.assertEqual(act.kind, "scroll_v")
         self.assertLess(act.value, 0)  # Flipped for natural scroll
 
-        mom = proc.tick_momentum(1.0 / 60.0)
+        # Momentum ticks after finger stops (> 65ms gap)
+        mom = proc.tick_momentum(1.0 / 60.0, now=1.10)
         self.assertTrue(any(a.kind == "scroll_v" and a.source == "momentum" for a in mom))
+
+    def test_touch_hswipe_gesture_vs_excel_scroll_and_axis_lock(self):
+        from win_mouse_hook import BootCampGestureProcessor
+
+        proc = BootCampGestureProcessor(
+            DriverConfig(touch_hswipe_gesture=True, swipe_2f_horizontal="browser_nav", swipe_threshold=200)
+        )
+
+        # 1. Bare horizontal touch swipe in Chrome -> Back (Alt+Left) without any button press!
+        a1 = proc.handle_wheel(True, -50, window_title="Docs - Google Chrome", now=2.00)
+        self.assertEqual(a1.kind, "suppress")
+        a2 = proc.handle_wheel(True, -60, window_title="Docs - Google Chrome", now=2.03)
+        self.assertEqual(a2.kind, "hotkey")
+        self.assertEqual(a2.value, ["alt", "left"])
+
+        # 2. In Excel, bare horizontal touch swipe automatically scrolls spreadsheet horizontally!
+        a_excel = proc.handle_wheel(True, 80, window_title="Report.xlsx - Microsoft Excel", now=3.00)
+        self.assertEqual(a_excel.kind, "scroll_h")
+
+        # 3. Vertical scroll locks axis to 'v' and blocks stray horizontal jitter from firing Back/Forward
+        proc.handle_wheel(False, -120, window_title="News - Google Chrome", now=4.00)
+        stray_h = proc.handle_wheel(True, -120, window_title="News - Google Chrome", now=4.02)
+        self.assertEqual(stray_h.kind, "suppress")
+
+    def test_alt_touch_swipe_triggers_3f_gestures(self):
+        from win_mouse_hook import BootCampGestureProcessor
+
+        proc = BootCampGestureProcessor(
+            DriverConfig(alt_touch_gestures=True, swipe_3f_up="task_view", swipe_3f_horizontal="virtual_desktop", swipe_threshold=200)
+        )
+
+        # Alt + vertical touch swipe up -> Task View (Win+Tab)
+        proc.handle_wheel(False, 55, now=5.00, alt_held=True)
+        act_up = proc.handle_wheel(False, 55, now=5.02, alt_held=True)
+        self.assertEqual(act_up.kind, "hotkey")
+        self.assertEqual(act_up.value, ["win", "tab"])
+
+        # Alt + horizontal touch swipe left -> Next Virtual Desktop (Win+Ctrl+Right) even in Excel
+        proc.handle_wheel(True, -55, window_title="Budget.xlsx - Excel", now=6.00, alt_held=True)
+        act_desk = proc.handle_wheel(True, -55, window_title="Budget.xlsx - Excel", now=6.02, alt_held=True)
+        self.assertEqual(act_desk.kind, "hotkey")
+        self.assertEqual(act_desk.value, ["win", "ctrl", "right"])
 
     def test_right_click_passthrough_vs_chord_and_swipe(self):
         from win_mouse_hook import BootCampGestureProcessor
@@ -128,21 +171,24 @@ class TestBootCampEnhancer(unittest.TestCase):
         proc = BootCampGestureProcessor(DriverConfig(bootcamp_right_gestures=True, swipe_3f_up="task_view"))
 
         # Quick right-click -> normal right_click passthrough
-        self.assertTrue(proc.handle_rbutton_down(500, 500))
+        swallow, imm = proc.handle_rbutton_down(500, 500, now=1.0)
+        self.assertTrue(swallow)
+        self.assertIsNone(imm)
         self.assertIsNone(proc.handle_mouse_move(505, 503))
         rc = proc.handle_rbutton_up()
         self.assertIsNotNone(rc)
         self.assertEqual(rc.kind, "right_click")
 
         # Right + Left chord -> middle_click
-        self.assertTrue(proc.handle_rbutton_down(500, 500))
-        mc = proc.handle_lbutton_down_while_right()
+        proc.handle_rbutton_down(500, 500, now=2.0)
+        mc = proc.handle_lbutton_down(now=2.05)
         self.assertIsNotNone(mc)
         self.assertEqual(mc.kind, "middle_click")
+        proc.handle_lbutton_up()
         self.assertIsNone(proc.handle_rbutton_up())
 
         # Right-hold + drag up -> Win+Tab (Task View)
-        self.assertTrue(proc.handle_rbutton_down(500, 500))
+        proc.handle_rbutton_down(500, 500, now=3.0)
         up_act = proc.handle_mouse_move(502, 410)
         self.assertIsNotNone(up_act)
         self.assertEqual(up_act.value, ["win", "tab"])

@@ -46,6 +46,17 @@ def load_config() -> DriverConfig:
     if CONFIG_PATH.exists():
         try:
             data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            if data.get("config_version", 1) < 2:
+                # Auto-upgrade v1 config to v2 Touch-Scroll Gesture defaults
+                data["config_version"] = 2
+                data["touch_hswipe_gesture"] = True
+                data["alt_touch_gestures"] = True
+                data["bootcamp_right_gestures"] = False
+                data["natural_scroll"] = False
+                data["swipe_threshold"] = min(int(data.get("swipe_threshold", 220)), 240)
+                cfg = DriverConfig.from_dict(data)
+                save_config(cfg)
+                return cfg
             return DriverConfig.from_dict(data)
         except Exception as exc:
             logger.warning("Failed to load config.json, using defaults: %s", exc)
@@ -71,6 +82,9 @@ class MagicTouchServer:
         self._last_hz_ts = time.monotonic()
         self._last_win_poll = 0.0
         self._active_window_title = ""
+        self._last_hook_telemetry_ts = 0.0
+        self._virtual_nx = 0.5
+        self._virtual_ny = 0.35
 
         self.reader = MagicMouseHIDReader(
             on_packet=self._on_hid_packet_threadsafe,
@@ -80,6 +94,7 @@ class MagicTouchServer:
             config=self.config,
             injector=self.injector,
             on_action=self._on_hook_action_threadsafe,
+            on_touch_activity=self._on_hook_touch_activity_threadsafe,
         )
 
     def _on_hook_action_threadsafe(self, act: GestureAction) -> None:
@@ -94,6 +109,46 @@ class MagicTouchServer:
                     )
                 )
             )
+
+    def _on_hook_touch_activity_threadsafe(self, hz: int, is_horiz: bool, raw_delta: int) -> None:
+        if self.loop is None or not self.clients:
+            return
+        now = time.monotonic()
+        if now - self._last_hook_telemetry_ts < 0.035:
+            return
+        self._last_hook_telemetry_ts = now
+
+        if is_horiz:
+            self._virtual_nx = max(0.18, min(0.82, 0.5 + (raw_delta / 240.0)))
+            self._virtual_ny = 0.34
+        else:
+            self._virtual_nx = 0.5
+            self._virtual_ny = max(0.16, min(0.58, 0.36 - (raw_delta / 260.0)))
+
+        payload = {
+            "type": "telemetry",
+            "data": {
+                "packet": {
+                    "report_id": 0x12,
+                    "left_button": False,
+                    "right_button": False,
+                    "touches": [
+                        {
+                            "id": 1,
+                            "nx": round(self._virtual_nx, 3),
+                            "ny": round(self._virtual_ny, 3),
+                            "touch_major": 26,
+                            "touch_minor": 19,
+                        }
+                    ],
+                    "raw_hex": f"BOOTCAMP TOUCH {'HWHEEL' if is_horiz else 'VWHEEL'} DELTA={raw_delta:+d}",
+                },
+                "hz": hz,
+                "active_profile": self.mouse_hook.processor.active_profile,
+                "actions": [],
+            },
+        }
+        self.loop.call_soon_threadsafe(lambda: asyncio.create_task(self.broadcast(payload)))
 
     def _on_hid_packet_threadsafe(self, packet: MousePacket) -> None:
         if self.loop is not None:

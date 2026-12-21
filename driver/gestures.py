@@ -70,22 +70,26 @@ class DriverConfig:
     smart_zoom_enabled: bool = True
     # Scrolling & Physics
     scroll_enabled: bool = True
-    natural_scroll: bool = True
+    natural_scroll: bool = False    # False = keep Windows/BootCamp default; True = invert (macOS Natural)
     horizontal_scroll: bool = True
     scroll_axis_lock: bool = True   # Prevents diagonal jitter while scrolling
     scroll_speed: int = 32          # 4..63
     momentum_enabled: bool = True
     momentum_friction: float = 0.91 # 0.80..0.96
-    # Multi-touch gestures
+    # Multi-touch & Touch-Scroll gestures (no button press needed!)
+    touch_hswipe_gesture: bool = True   # Light left/right touch swipe -> Back/Forward or Virtual Desktop
+    invert_hswipe: bool = False         # Flip left/right horizontal touch swipe direction
+    alt_touch_gestures: bool = True     # Hold Alt + light touch swipe Up/Down/Left/Right -> 3-finger gestures
     swipe_2f_horizontal: str = "browser_nav"      # browser_nav | virtual_desktop | media_track | alt_tab | off
     swipe_3f_up: str = "task_view"                # task_view | maximize | volume_up | off
     swipe_3f_down: str = "show_desktop"           # show_desktop | minimize | volume_down | off
     swipe_3f_horizontal: str = "virtual_desktop"  # virtual_desktop | browser_nav | media_track | off
     swipe_threshold: int = 220
-    bootcamp_right_gestures: bool = False  # Optional fallback; native 2/3-finger swipes work directly!
+    bootcamp_right_gestures: bool = False  # Optional fallback (Hold Right-Click + Drag)
     # Battery & Windows integration
     low_battery_alert: int = 20
     per_app_enabled: bool = True
+    config_version: int = 2
     app_profiles: Dict[str, dict] = field(default_factory=lambda: {k: dict(v) for k, v in DEFAULT_APP_PROFILES.items()})
 
     def to_dict(self) -> dict:

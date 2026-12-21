@@ -17,12 +17,15 @@ const DEFAULT_CONFIG = {
   middle_zone_width: 350,
   smart_zoom_enabled: true,
   scroll_enabled: true,
-  natural_scroll: true,
+  natural_scroll: false,
   horizontal_scroll: true,
   scroll_axis_lock: true,
   scroll_speed: 32,
   momentum_enabled: true,
   momentum_friction: 0.91,
+  touch_hswipe_gesture: true,
+  invert_hswipe: false,
+  alt_touch_gestures: true,
   swipe_2f_horizontal: "browser_nav",
   swipe_3f_up: "task_view",
   swipe_3f_down: "show_desktop",
@@ -181,9 +184,16 @@ function renderProfiles() {
 }
 
 // Config Sync
+const CHECKBOX_KEYS = [
+  "enabled", "left_handed", "tap_to_click", "smart_zoom_enabled",
+  "scroll_enabled", "natural_scroll", "horizontal_scroll", "scroll_axis_lock",
+  "momentum_enabled", "per_app_enabled", "touch_hswipe_gesture",
+  "invert_hswipe", "alt_touch_gestures", "bootcamp_right_gestures",
+];
+
 function applyConfigToUI() {
   const cfg = state.config;
-  ["enabled", "left_handed", "tap_to_click", "smart_zoom_enabled", "scroll_enabled", "natural_scroll", "horizontal_scroll", "scroll_axis_lock", "momentum_enabled", "per_app_enabled", "bootcamp_right_gestures"].forEach((k) => {
+  CHECKBOX_KEYS.forEach((k) => {
     const el = $(`cfg-${k}`);
     if (el) el.checked = Boolean(cfg[k]);
   });
@@ -225,8 +235,9 @@ function sendConfigPatch(patch) {
 }
 
 function bindConfigInputs() {
-  ["enabled", "left_handed", "tap_to_click", "smart_zoom_enabled", "scroll_enabled", "natural_scroll", "horizontal_scroll", "scroll_axis_lock", "momentum_enabled", "per_app_enabled", "bootcamp_right_gestures"].forEach((k) => {
-    $(`cfg-${k}`).addEventListener("change", (e) => sendConfigPatch({ [k]: e.target.checked }));
+  CHECKBOX_KEYS.forEach((k) => {
+    const el = $(`cfg-${k}`);
+    if (el) el.addEventListener("change", (e) => sendConfigPatch({ [k]: e.target.checked }));
   });
   ["scroll_speed", "momentum_friction", "middle_zone_width", "swipe_threshold", "low_battery_alert"].forEach((k) => {
     $(`cfg-${k}`).addEventListener("input", (e) => {
@@ -260,6 +271,8 @@ function bindConfigInputs() {
 }
 
 // WebSocket Bridge
+let touchFadeTimer = null;
+
 function connectWebSocket() {
   if (location.protocol === "file:" || !location.host) {
     updateConnectionUI();
@@ -302,6 +315,13 @@ function connectWebSocket() {
             $("active-profile-badge").textContent = `Hồ sơ: ${pLabel.split(" (")[0]}`;
           }
           state.activeTouches = packet.touches || [];
+          clearTimeout(touchFadeTimer);
+          touchFadeTimer = setTimeout(() => {
+            if (!state.simDragging) {
+              state.activeTouches = [];
+              $("hz-badge").textContent = "0 Hz";
+            }
+          }, 260);
           mouseSurface.classList.toggle("pressed", packet.left_button || packet.right_button);
           if (packet.raw_hex) $("raw-hex-box").textContent = packet.raw_hex;
           (actions || []).forEach(handleActionFeedback);

@@ -1,11 +1,12 @@
 """
-Native Windows Win32 SendInput Injector & Active Window Detector.
+Native Windows Win32 SendInput Injector & Active Window Detector (64-bit hardened).
 
 Injects:
 - Smooth vertical & horizontal mouse wheel (MOUSEEVENTF_WHEEL / HWHEEL)
 - Left / Right / Middle mouse clicks
 - System & Media hotkeys (Win+Tab, Win+D, Win+Ctrl+Left/Right, Alt+Left/Right,
   Ctrl++/0, Volume Up/Down, Media Next/Prev/Play-Pause)
+- Safely neutralizes physically held Alt key before firing Win+... shortcuts.
 - Reads the active foreground window title on Windows for Per-App Profiles.
 """
 
@@ -14,6 +15,7 @@ from __future__ import annotations
 import ctypes
 import logging
 import sys
+import time
 from typing import List
 
 from gestures import GestureAction
@@ -22,10 +24,14 @@ logger = logging.getLogger("magictouch.win_input")
 
 IS_WINDOWS = sys.platform == "win32"
 
+MAGIC_EXTRA_INFO = 0x4D54574E  # 'MTWN' tag to prevent WH_MOUSE_LL feedback loops
+
 VK_MAP = {
     "win": 0x5B,        # VK_LWIN
     "ctrl": 0x11,       # VK_CONTROL
     "alt": 0x12,        # VK_MENU
+    "lalt": 0xA4,       # VK_LMENU
+    "ralt": 0xA5,       # VK_RMENU
     "shift": 0x10,      # VK_SHIFT
     "tab": 0x09,        # VK_TAB
     "left": 0x25,       # VK_LEFT
@@ -46,7 +52,10 @@ VK_MAP = {
     "media_play": 0xB3, # VK_MEDIA_PLAY_PAUSE
 }
 
-EXTENDED_KEYS = {"win", "left", "up", "right", "down", "vol_up", "vol_down", "vol_mute", "media_next", "media_prev", "media_play"}
+EXTENDED_KEYS = {
+    "win", "ralt", "left", "up", "right", "down",
+    "vol_up", "vol_down", "vol_mute", "media_next", "media_prev", "media_play",
+}
 
 if IS_WINDOWS:
     from ctypes import wintypes
@@ -113,6 +122,24 @@ if IS_WINDOWS:
     _SendInput.argtypes = (wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
     _SendInput.restype = wintypes.UINT
 
+    _user32.GetForegroundWindow.argtypes = ()
+    _user32.GetForegroundWindow.restype = wintypes.HWND
+    _user32.GetWindowTextLengthW.argtypes = (wintypes.HWND,)
+    _user32.GetWindowTextLengthW.restype = ctypes.c_int
+    _user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+    _user32.GetWindowTextW.restype = ctypes.c_int
+    _user32.MapVirtualKeyW.argtypes = (wintypes.UINT, wintypes.UINT)
+    _user32.MapVirtualKeyW.restype = wintypes.UINT
+    _user32.GetAsyncKeyState.argtypes = (ctypes.c_int,)
+    _user32.GetAsyncKeyState.restype = wintypes.SHORT
+
+
+def is_alt_pressed() -> bool:
+    """Check if physical Alt key is currently held down on Windows."""
+    if not IS_WINDOWS:
+        return False
+    return bool(_user32.GetAsyncKeyState(0x12) & 0x8000)
+
 
 def get_active_window_title() -> str:
     """Return the active Windows foreground window title for Per-App Profiles."""
@@ -130,9 +157,6 @@ def get_active_window_title() -> str:
         return buf.value
     except Exception:
         return ""
-
-
-MAGIC_EXTRA_INFO = 0x4D54574E  # 'MTWN' tag to prevent WH_MOUSE_LL feedback loops
 
 
 class WindowsInputInjector:
@@ -202,29 +226,47 @@ class WindowsInputInjector:
             logger.info("[DRY-RUN] send_hotkey(%s)", "+".join(keys))
             return
 
-        import time
+        lower_keys = [k.lower() for k in keys]
+        pre_events: List[INPUT] = []
+
+        # If user triggered gesture via Alt + Touch Swipe, release Alt cleanly so Win+Tab / Win+D works
+        if "alt" not in lower_keys and is_alt_pressed():
+            ctrl_vk = VK_MAP["ctrl"]
+            ctrl_scan = _user32.MapVirtualKeyW(ctrl_vk, 0)
+            pre_events.append(INPUT(type=INPUT_KEYBOARD, ki=KEYBDINPUT(ctrl_vk, ctrl_scan, 0, 0, MAGIC_EXTRA_INFO)))
+            pre_events.append(INPUT(type=INPUT_KEYBOARD, ki=KEYBDINPUT(ctrl_vk, ctrl_scan, KEYEVENTF_KEYUP, 0, MAGIC_EXTRA_INFO)))
+            for alt_name in ("lalt", "ralt", "alt"):
+                avk = VK_MAP[alt_name]
+                ascan = _user32.MapVirtualKeyW(avk, 0)
+                aflags = KEYEVENTF_KEYUP | (KEYEVENTF_EXTENDEDKEY if alt_name in EXTENDED_KEYS else 0)
+                pre_events.append(INPUT(type=INPUT_KEYBOARD, ki=KEYBDINPUT(avk, ascan, aflags, 0, MAGIC_EXTRA_INFO)))
+
+        if pre_events:
+            arr_pre = (INPUT * len(pre_events))(*pre_events)
+            _SendInput(len(pre_events), arr_pre, ctypes.sizeof(INPUT))
+            time.sleep(0.012)
 
         down_events: List[INPUT] = []
         up_events: List[INPUT] = []
-        for k in keys:
-            vk = VK_MAP.get(k.lower())
+        for k in lower_keys:
+            vk = VK_MAP.get(k)
             if vk is None:
                 continue
             scan = _user32.MapVirtualKeyW(vk, 0)
-            flags = KEYEVENTF_EXTENDEDKEY if k.lower() in EXTENDED_KEYS else 0
-            down_events.append(INPUT(type=INPUT_KEYBOARD, ki=KEYBDINPUT(vk, scan, flags, 0, 0)))
+            flags = KEYEVENTF_EXTENDEDKEY if k in EXTENDED_KEYS else 0
+            down_events.append(INPUT(type=INPUT_KEYBOARD, ki=KEYBDINPUT(vk, scan, flags, 0, MAGIC_EXTRA_INFO)))
 
-        for k in reversed(keys):
-            vk = VK_MAP.get(k.lower())
+        for k in reversed(lower_keys):
+            vk = VK_MAP.get(k)
             if vk is None:
                 continue
             scan = _user32.MapVirtualKeyW(vk, 0)
-            flags = KEYEVENTF_KEYUP | (KEYEVENTF_EXTENDEDKEY if k.lower() in EXTENDED_KEYS else 0)
-            up_events.append(INPUT(type=INPUT_KEYBOARD, ki=KEYBDINPUT(vk, scan, flags, 0, 0)))
+            flags = KEYEVENTF_KEYUP | (KEYEVENTF_EXTENDEDKEY if k in EXTENDED_KEYS else 0)
+            up_events.append(INPUT(type=INPUT_KEYBOARD, ki=KEYBDINPUT(vk, scan, flags, 0, MAGIC_EXTRA_INFO)))
 
         if down_events:
             arr_down = (INPUT * len(down_events))(*down_events)
             _SendInput(len(down_events), arr_down, ctypes.sizeof(INPUT))
-            time.sleep(0.02)
+            time.sleep(0.025)
             arr_up = (INPUT * len(up_events))(*up_events)
             _SendInput(len(up_events), arr_up, ctypes.sizeof(INPUT))
