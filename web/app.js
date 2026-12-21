@@ -28,6 +28,7 @@ const DEFAULT_CONFIG = {
   swipe_3f_down: "show_desktop",
   swipe_3f_horizontal: "virtual_desktop",
   swipe_threshold: 240,
+  bootcamp_right_gestures: true,
   low_battery_alert: 20,
   per_app_enabled: true,
   app_profiles: JSON.parse(JSON.stringify(DEFAULT_APP_PROFILES)),
@@ -182,7 +183,7 @@ function renderProfiles() {
 // Config Sync
 function applyConfigToUI() {
   const cfg = state.config;
-  ["enabled", "left_handed", "tap_to_click", "smart_zoom_enabled", "scroll_enabled", "natural_scroll", "horizontal_scroll", "scroll_axis_lock", "momentum_enabled", "per_app_enabled"].forEach((k) => {
+  ["enabled", "left_handed", "tap_to_click", "smart_zoom_enabled", "scroll_enabled", "natural_scroll", "horizontal_scroll", "scroll_axis_lock", "momentum_enabled", "per_app_enabled", "bootcamp_right_gestures"].forEach((k) => {
     const el = $(`cfg-${k}`);
     if (el) el.checked = Boolean(cfg[k]);
   });
@@ -224,7 +225,7 @@ function sendConfigPatch(patch) {
 }
 
 function bindConfigInputs() {
-  ["enabled", "left_handed", "tap_to_click", "smart_zoom_enabled", "scroll_enabled", "natural_scroll", "horizontal_scroll", "scroll_axis_lock", "momentum_enabled", "per_app_enabled"].forEach((k) => {
+  ["enabled", "left_handed", "tap_to_click", "smart_zoom_enabled", "scroll_enabled", "natural_scroll", "horizontal_scroll", "scroll_axis_lock", "momentum_enabled", "per_app_enabled", "bootcamp_right_gestures"].forEach((k) => {
     $(`cfg-${k}`).addEventListener("change", (e) => sendConfigPatch({ [k]: e.target.checked }));
   });
   ["scroll_speed", "momentum_friction", "middle_zone_width", "swipe_threshold", "low_battery_alert"].forEach((k) => {

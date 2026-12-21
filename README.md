@@ -1,23 +1,29 @@
 # MagicTouch Win — Driver & Web App (Magic Utilities Style) cho Apple Magic Mouse 2 (2015 · A1657)
 
-Bộ công cụ mã nguồn mở chạy trên **Windows 10 / 11** giúp sử dụng đầy đủ tính năng cảm ứng đa điểm của **Apple Magic Mouse 2 (2015, A1657)** — thiết kế theo phong cách **Magic Utilities**, chỉ cần **Python từ Microsoft Store** (không cần quyền Admin, không cần tải file `.exe` lạ).
+Bộ công cụ **miễn phí 100%** chạy trên **Windows 10 / 11** giúp dùng đầy đủ tính năng của **Apple Magic Mouse 2 (2015, A1657)** theo phong cách **Magic Utilities** — kết hợp driver **Apple Boot Camp (`AppleWirelessMouse64.exe`)** đã ký số chính chủ bởi Apple + lớp **Boot Camp Enhancer Hook (`WH_MOUSE_LL`)** của `MagicTouch Win`.
 
-## Tính năng đầy đủ
-- **Cuộn mượt 2 chiều (Dọc & Ngang)** + **Natural Scrolling** + **Khóa trục thông minh (Scroll Axis Lock)** chống trượt ngang khi đang cuộn dọc.
-- **Quán tính / Momentum 60Hz**: Trang tiếp tục trôi mượt sau khi nhấc ngón tay.
-- **Con trỏ & Click**: Chế độ **Thuận tay trái/phải**, **Tap to Click**, **Click chuột giữa (Middle Click)** (nhấn vùng giữa tùy chỉnh độ rộng, nhấn 2 ngón, chạm 3 ngón hoặc chạm 2 ngón), **Smart Zoom** (chạm đúp 1 ngón).
-- **Cử chỉ đa điểm**:
-  - Vuốt 2 ngón trái/phải → Back/Forward (`Alt+←/→`), Virtual Desktop, Chuyển bài hát (`Prev/Next`), hoặc `Alt+Tab`.
-  - Vuốt 3 ngón lên/xuống/trái/phải → Task View (`Win+Tab`), Hiện Desktop (`Win+D`), Phóng to/Thu nhỏ, Tăng/Giảm âm lượng, hoặc Chuyển Virtual Desktop (`Win+Ctrl+←/→`).
-- **Hồ sơ theo từng ứng dụng (Per-App Profiles)**: Tự nhận diện cửa sổ Windows đang mở để dùng tốc độ cuộn & cử chỉ riêng cho **Chrome/Edge**, **Excel**, **Figma/Photoshop**, **VS Code**.
-- **Tích hợp Windows**: Biểu tượng **System Tray**, bật/tắt **Khởi động cùng Windows**, hiển thị **% Pin** và **Live Touch Visualizer**.
+## Tính năng đầy đủ (Miễn phí 100%)
+- **Cuộn mượt 2 chiều (Dọc & Ngang)** + **Natural Scrolling (macOS)** + **Quán tính / Momentum 60Hz** + **Tốc độ cuộn tùy chỉnh**.
+- **Middle Click**: Giữ chuột phải + Click trái (mở/đóng tab trình duyệt, xoay camera 3D).
+- **Cử chỉ cửa sổ & điều hướng (Giữ chuột phải + Kéo nhẹ)**:
+  - Bấm nhanh chuột phải → **Menu chuột phải bình thường**.
+  - Giữ chuột phải + Kéo **Trái / Phải** → Back / Forward (`Alt+←/→`), chuyển Virtual Desktop hoặc chuyển bài hát.
+  - Giữ chuột phải + Kéo **Lên** → **Task View** (`Win+Tab`), Phóng to hoặc Tăng âm lượng.
+  - Giữ chuột phải + Kéo **Xuống** → **Hiện Desktop** (`Win+D`), Thu nhỏ hoặc Giảm âm lượng.
+- **Hồ sơ theo từng ứng dụng (Per-App Profiles)**: Tự đổi tốc độ cuộn & cử chỉ cho **Chrome/Edge**, **Excel**, **Figma/Photoshop**, **VS Code**.
+- **Tích hợp Windows**: Biểu tượng **System Tray**, bật/tắt **Khởi động cùng Windows**, hiển thị **% Pin Magic Mouse 2**.
 
-## Cách cài đặt & chạy trên Windows 10 / 11 (thân thiện với máy công ty)
-1. Mở **Microsoft Store**, tìm và cài **Python 3.12** (của *Python Software Foundation* — cài không cần quyền Admin).
-2. Ghép nối **Apple Magic Mouse 2 (2015)** qua **Settings → Bluetooth & devices**.
-3. Tải repo này về (nhấn nút **Code → Download ZIP** trên GitHub và giải nén).
-4. Nhấn đúp vào `start_windows.bat`:
-   - Script tự tạo môi trường ảo `.venv` cục bộ, cài `hidapi`, `websockets`, `pystray`, `pillow`.
-   - Khởi động Companion Driver chạy ngầm dưới System Tray và tự mở giao diện điều khiển tại `http://127.0.0.1:8765`.
+## Hướng dẫn cài đặt 2 bước (100% miễn phí)
+### Bước 1: Cài driver cuộn chính chủ miễn phí của Apple (`AppleWirelessMouse64.exe`)
+1. Gỡ Magic Utilities (nếu đang cài) và khởi động lại máy.
+2. Tải **Brigadier** (`timsutton/brigadier` trên GitHub) + **7-Zip**, mở CMD trong thư mục `brigadier.exe` và chạy:
+   ```bat
+   brigadier.exe -m MacBookPro14,1
+   ```
+3. Vào thư mục `BootCamp-...\BootCamp\Drivers\Apple\` → chạy **`AppleWirelessMouse64.exe`** (Run as Administrator).
+4. Khởi động lại máy, xóa Magic Mouse 2 trong **Settings → Bluetooth** rồi ghép nối lại.
 
-*(Tùy chọn: Nếu muốn đóng gói thành 1 file `MagicTouchWin.exe` độc lập, chạy `build_exe.bat`.)*
+### Bước 2: Chạy MagicTouch Win
+1. Cài **Python 3.12** từ **Microsoft Store** (không cần quyền Admin).
+2. Tải repo này (Code → Download ZIP), giải nén và nhấn đúp **`start_windows.bat`**.
+3. *(Tùy chọn)* Muốn đóng gói thành 1 file `MagicTouchWin.exe` độc lập, chạy **`build_exe.bat`**.

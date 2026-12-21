@@ -82,6 +82,7 @@ class DriverConfig:
     swipe_3f_down: str = "show_desktop"           # show_desktop | minimize | volume_down | off
     swipe_3f_horizontal: str = "virtual_desktop"  # virtual_desktop | browser_nav | media_track | off
     swipe_threshold: int = 240
+    bootcamp_right_gestures: bool = True  # Right-Hold + Drag Gestures & Right+Left Middle Click chord
     # Battery & Windows integration
     low_battery_alert: int = 20
     per_app_enabled: bool = True

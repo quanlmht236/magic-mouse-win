@@ -132,6 +132,9 @@ def get_active_window_title() -> str:
         return ""
 
 
+MAGIC_EXTRA_INFO = 0x4D54574E  # 'MTWN' tag to prevent WH_MOUSE_LL feedback loops
+
+
 class WindowsInputInjector:
     """Dispatches GestureAction items to Windows via Win32 SendInput."""
 
@@ -160,7 +163,7 @@ class WindowsInputInjector:
             return
         inp = INPUT(
             type=INPUT_MOUSE,
-            mi=MOUSEINPUT(0, 0, ctypes.c_uint32(delta).value, MOUSEEVENTF_WHEEL, 0, 0),
+            mi=MOUSEINPUT(0, 0, ctypes.c_uint32(delta).value, MOUSEEVENTF_WHEEL, 0, MAGIC_EXTRA_INFO),
         )
         _SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
 
@@ -172,7 +175,7 @@ class WindowsInputInjector:
             return
         inp = INPUT(
             type=INPUT_MOUSE,
-            mi=MOUSEINPUT(0, 0, ctypes.c_uint32(delta).value, MOUSEEVENTF_HWHEEL, 0, 0),
+            mi=MOUSEINPUT(0, 0, ctypes.c_uint32(delta).value, MOUSEEVENTF_HWHEEL, 0, MAGIC_EXTRA_INFO),
         )
         _SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
 
@@ -187,8 +190,8 @@ class WindowsInputInjector:
         }
         down_flag, up_flag = flags_map.get(button, (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP))
         inputs = (INPUT * 2)(
-            INPUT(type=INPUT_MOUSE, mi=MOUSEINPUT(0, 0, 0, down_flag, 0, 0)),
-            INPUT(type=INPUT_MOUSE, mi=MOUSEINPUT(0, 0, 0, up_flag, 0, 0)),
+            INPUT(type=INPUT_MOUSE, mi=MOUSEINPUT(0, 0, 0, down_flag, 0, MAGIC_EXTRA_INFO)),
+            INPUT(type=INPUT_MOUSE, mi=MOUSEINPUT(0, 0, 0, up_flag, 0, MAGIC_EXTRA_INFO)),
         )
         _SendInput(2, inputs, ctypes.sizeof(INPUT))
 

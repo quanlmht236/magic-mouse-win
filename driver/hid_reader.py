@@ -203,6 +203,10 @@ class MagicMouseHIDReader:
             primary_info, primary_label = collections[0]
             try:
                 for info, _ in collections:
+                    # Windows exclusively locks Generic Desktop Mouse (0x0001:0x0002) for reading;
+                    # skip it so we don't trigger a read-error reconnect loop.
+                    if info.get("usage_page", 0) == 0x0001:
+                        continue
                     try:
                         d = hid.device()
                         d.open_path(info["path"])

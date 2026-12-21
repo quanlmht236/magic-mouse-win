@@ -24,6 +24,7 @@ from hid_reader import MagicMouseHIDReader
 from protocol import MousePacket, TouchPoint, denormalize_coords, encode_mouse2_report, parse_hid_report
 from tray import start_tray_icon
 from win_input import IS_WINDOWS, WindowsInputInjector, get_active_window_title
+from win_mouse_hook import WindowsMouseHook
 from win_startup import is_startup_enabled, set_startup_enabled
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -75,6 +76,24 @@ class MagicTouchServer:
             on_packet=self._on_hid_packet_threadsafe,
             on_status_change=self._on_status_change_threadsafe,
         )
+        self.mouse_hook = WindowsMouseHook(
+            config=self.config,
+            injector=self.injector,
+            on_action=self._on_hook_action_threadsafe,
+        )
+
+    def _on_hook_action_threadsafe(self, act: GestureAction) -> None:
+        if self.loop is not None and self.clients:
+            self.loop.call_soon_threadsafe(
+                lambda: asyncio.create_task(
+                    self.broadcast(
+                        {
+                            "type": "actions",
+                            "data": [{"kind": act.kind, "value": act.value, "label": act.label, "source": act.source}],
+                        }
+                    )
+                )
+            )
 
     def _on_hid_packet_threadsafe(self, packet: MousePacket) -> None:
         if self.loop is not None:
@@ -179,6 +198,7 @@ class MagicTouchServer:
                     merged = {**self.config.to_dict(), **msg.get("data", {})}
                     self.config = DriverConfig.from_dict(merged)
                     self.engine.update_config(self.config)
+                    self.mouse_hook.update_config(self.config)
                     save_config(self.config)
                     await self.broadcast({"type": "config", "data": self.config.to_dict()})
 
@@ -189,6 +209,7 @@ class MagicTouchServer:
                 elif mtype == "reset_config":
                     self.config = DriverConfig()
                     self.engine.update_config(self.config)
+                    self.mouse_hook.update_config(self.config)
                     save_config(self.config)
                     await self.broadcast({"type": "config", "data": self.config.to_dict()})
 
@@ -268,6 +289,7 @@ class MagicTouchServer:
     def _toggle_enabled_from_tray(self) -> None:
         self.config.enabled = not self.config.enabled
         self.engine.update_config(self.config)
+        self.mouse_hook.update_config(self.config)
         save_config(self.config)
         if self.loop:
             self.loop.call_soon_threadsafe(
@@ -283,6 +305,7 @@ class MagicTouchServer:
 
         self.loop = asyncio.get_running_loop()
         self.reader.start()
+        self.mouse_hook.start()
         asyncio.create_task(self.momentum_loop())
 
         start_tray_icon(
@@ -311,4 +334,5 @@ if __name__ == "__main__":
     try:
         asyncio.run(server.start())
     except KeyboardInterrupt:
+        server.mouse_hook.stop()
         server.reader.stop()

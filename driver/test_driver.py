@@ -96,5 +96,45 @@ class TestGestureEngine(unittest.TestCase):
         self.assertTrue(any(a.kind == "hotkey" and a.value == ["win", "tab"] for a in acts))
 
 
+class TestBootCampEnhancer(unittest.TestCase):
+    def test_wheel_natural_scroll_and_momentum(self):
+        from win_mouse_hook import BootCampGestureProcessor
+
+        proc = BootCampGestureProcessor(DriverConfig(natural_scroll=True, scroll_speed=32, momentum_enabled=True))
+        act = proc.handle_wheel(False, 120, now=1.0)
+        self.assertIsNotNone(act)
+        self.assertEqual(act.kind, "scroll_v")
+        self.assertLess(act.value, 0)  # Flipped for natural scroll
+
+        mom = proc.tick_momentum(1.0 / 60.0)
+        self.assertTrue(any(a.kind == "scroll_v" and a.source == "momentum" for a in mom))
+
+    def test_right_click_passthrough_vs_chord_and_swipe(self):
+        from win_mouse_hook import BootCampGestureProcessor
+
+        proc = BootCampGestureProcessor(DriverConfig(bootcamp_right_gestures=True, swipe_3f_up="task_view"))
+
+        # Quick right-click -> normal right_click passthrough
+        self.assertTrue(proc.handle_rbutton_down(500, 500))
+        self.assertIsNone(proc.handle_mouse_move(505, 503))
+        rc = proc.handle_rbutton_up()
+        self.assertIsNotNone(rc)
+        self.assertEqual(rc.kind, "right_click")
+
+        # Right + Left chord -> middle_click
+        self.assertTrue(proc.handle_rbutton_down(500, 500))
+        mc = proc.handle_lbutton_down_while_right()
+        self.assertIsNotNone(mc)
+        self.assertEqual(mc.kind, "middle_click")
+        self.assertIsNone(proc.handle_rbutton_up())
+
+        # Right-hold + drag up -> Win+Tab (Task View)
+        self.assertTrue(proc.handle_rbutton_down(500, 500))
+        up_act = proc.handle_mouse_move(502, 410)
+        self.assertIsNotNone(up_act)
+        self.assertEqual(up_act.value, ["win", "tab"])
+        self.assertIsNone(proc.handle_rbutton_up())
+
+
 if __name__ == "__main__":
     unittest.main()
