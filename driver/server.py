@@ -119,6 +119,11 @@ class MagicTouchServer:
 
         actions = self.engine.process_packet(packet, now=now, window_title=self._active_window_title)
         for act in actions:
+            # Skip injecting 1-finger HID scroll when Windows Boot Camp hook is already handling native wheel scroll
+            if self.mouse_hook.active and act.kind in ("scroll_v", "scroll_h"):
+                continue
+            if act.kind not in ("scroll_v", "scroll_h"):
+                logger.info("Gesture executed: %s (%s)", act.label, act.value)
             self.injector.execute(act)
 
         if self.clients:

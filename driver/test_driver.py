@@ -37,6 +37,19 @@ class TestMagicMouse2Protocol(unittest.TestCase):
         self.assertEqual(packets[0].touches[0].x, -420)
         self.assertEqual(packets[0].touches[1].y, -320)
 
+    def test_windows_padded_mouse2_report(self):
+        t1 = make_tp(1, -300, 100, TOUCH_STATE_START)
+        t2 = make_tp(2, 0, 120, TOUCH_STATE_DRAG)
+        t3 = make_tp(3, 300, 100, TOUCH_STATE_DRAG)
+        raw = encode_mouse2_report([t1, t2, t3])
+        # Pad to 64 bytes like Windows hidclass.sys does (64 - 14 = 50, NOT divisible by 8!)
+        padded = raw + bytes(64 - len(raw))
+        self.assertEqual(len(padded), 64)
+        packets = parse_hid_report(padded)
+        self.assertEqual(len(packets), 1)
+        self.assertEqual(len(packets[0].touches), 3)
+        self.assertEqual(packets[0].touches[2].x, 300)
+
 
 class TestGestureEngine(unittest.TestCase):
     def test_smooth_scroll_axis_lock_and_momentum(self):

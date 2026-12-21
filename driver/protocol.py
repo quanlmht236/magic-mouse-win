@@ -168,7 +168,9 @@ def parse_hid_report(data: bytes) -> List[MousePacket]:
         return packets
 
     if report_id == MOUSE2_REPORT_ID:
-        # Magic Mouse 2 (2015, A1657): length is 8 (no touch) or 14 + 8*N
+        # Magic Mouse 2 (2015, A1657): header is 14 bytes + 8*N touch records.
+        # On Windows (hidclass.sys), buffers are padded with trailing 0x00 bytes to a fixed
+        # report length (e.g. 64 or 96 bytes), so (size - 14) % 8 is NOT necessarily 0.
         size = len(data)
         if size < 8:
             return []
@@ -177,14 +179,16 @@ def parse_hid_report(data: bytes) -> List[MousePacket]:
         dy = int.from_bytes(data[4:6], byteorder="little", signed=True)
 
         touches: List[TouchPoint] = []
-        if size >= 14 and (size - 14) % 8 == 0:
-            npoints = (size - 14) // 8
-            if npoints <= 15:
-                for i in range(npoints):
-                    offset = 14 + i * 8
-                    tp = parse_touch_point(data[offset : offset + 8])
-                    if tp.down:
-                        touches.append(tp)
+        if size >= 22:
+            npoints = min(15, (size - 14) // 8)
+            for i in range(npoints):
+                offset = 14 + i * 8
+                chunk = data[offset : offset + 8]
+                if not any(chunk):
+                    continue
+                tp = parse_touch_point(chunk)
+                if tp.down:
+                    touches.append(tp)
 
         return [
             MousePacket(
@@ -199,13 +203,11 @@ def parse_hid_report(data: bytes) -> List[MousePacket]:
         ]
 
     if report_id == MOUSE1_REPORT_ID:
-        # Magic Mouse 1: 6-byte header + 8*N bytes
+        # Magic Mouse 1: 6-byte header + 8*N bytes (also allow Windows trailing zero padding)
         size = len(data)
-        if size < 6 or (size - 6) % 8 != 0:
+        if size < 6:
             return []
-        npoints = (size - 6) // 8
-        if npoints > 15:
-            return []
+        npoints = min(15, (size - 6) // 8)
 
         dx_raw = ((data[3] & 0x0C) << 6) | data[1]
         dy_raw = ((data[3] & 0x30) << 4) | data[2]
@@ -216,7 +218,10 @@ def parse_hid_report(data: bytes) -> List[MousePacket]:
         touches = []
         for i in range(npoints):
             offset = 6 + i * 8
-            tp = parse_touch_point(data[offset : offset + 8])
+            chunk = data[offset : offset + 8]
+            if not any(chunk):
+                continue
+            tp = parse_touch_point(chunk)
             if tp.down:
                 touches.append(tp)
 

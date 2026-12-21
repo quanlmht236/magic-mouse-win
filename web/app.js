@@ -27,8 +27,8 @@ const DEFAULT_CONFIG = {
   swipe_3f_up: "task_view",
   swipe_3f_down: "show_desktop",
   swipe_3f_horizontal: "virtual_desktop",
-  swipe_threshold: 240,
-  bootcamp_right_gestures: true,
+  swipe_threshold: 220,
+  bootcamp_right_gestures: false,
   low_battery_alert: 20,
   per_app_enabled: true,
   app_profiles: JSON.parse(JSON.stringify(DEFAULT_APP_PROFILES)),
@@ -292,6 +292,10 @@ function connectWebSocket() {
           $("cfg-startup").checked = Boolean(msg.enabled);
         } else if (msg.type === "telemetry") {
           const { packet, hz, actions, active_profile } = msg.data;
+          if (!state.driverStatus.connected) {
+            state.driverStatus.connected = true;
+            updateConnectionUI();
+          }
           $("hz-badge").textContent = `${hz} Hz`;
           if (active_profile) {
             const pLabel = state.config.app_profiles[active_profile]?.label || "Mặc định";
