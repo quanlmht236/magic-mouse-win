@@ -199,20 +199,29 @@ class WindowsInputInjector:
             logger.info("[DRY-RUN] send_hotkey(%s)", "+".join(keys))
             return
 
-        events: List[INPUT] = []
+        import time
+
+        down_events: List[INPUT] = []
+        up_events: List[INPUT] = []
         for k in keys:
             vk = VK_MAP.get(k.lower())
             if vk is None:
                 continue
+            scan = _user32.MapVirtualKeyW(vk, 0)
             flags = KEYEVENTF_EXTENDEDKEY if k.lower() in EXTENDED_KEYS else 0
-            events.append(INPUT(type=INPUT_KEYBOARD, ki=KEYBDINPUT(vk, 0, flags, 0, 0)))
+            down_events.append(INPUT(type=INPUT_KEYBOARD, ki=KEYBDINPUT(vk, scan, flags, 0, 0)))
+
         for k in reversed(keys):
             vk = VK_MAP.get(k.lower())
             if vk is None:
                 continue
+            scan = _user32.MapVirtualKeyW(vk, 0)
             flags = KEYEVENTF_KEYUP | (KEYEVENTF_EXTENDEDKEY if k.lower() in EXTENDED_KEYS else 0)
-            events.append(INPUT(type=INPUT_KEYBOARD, ki=KEYBDINPUT(vk, 0, flags, 0, 0)))
+            up_events.append(INPUT(type=INPUT_KEYBOARD, ki=KEYBDINPUT(vk, scan, flags, 0, 0)))
 
-        if events:
-            arr = (INPUT * len(events))(*events)
-            _SendInput(len(events), arr, ctypes.sizeof(INPUT))
+        if down_events:
+            arr_down = (INPUT * len(down_events))(*down_events)
+            _SendInput(len(down_events), arr_down, ctypes.sizeof(INPUT))
+            time.sleep(0.02)
+            arr_up = (INPUT * len(up_events))(*up_events)
+            _SendInput(len(up_events), arr_up, ctypes.sizeof(INPUT))

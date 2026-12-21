@@ -207,14 +207,31 @@ class MagicMouseHIDReader:
                 self._last_battery_poll = 0.0
                 self._poll_battery(dev)
                 self._on_status_change(self.status_dict())
-                logger.info("Connected to %s (VID=0x%04X PID=0x%04X)", self.device_name, self.vid, self.pid)
+                logger.info(
+                    "Connected to %s (VID=0x%04X PID=0x%04X usage_page=0x%04X usage=0x%04X)",
+                    self.device_name,
+                    self.vid,
+                    self.pid,
+                    info.get("usage_page", 0),
+                    info.get("usage", 0),
+                )
+
+                got_touch_packet = False
+                connected_at = time.monotonic()
+                retried_mt = False
 
                 while not self._stop_event.is_set():
                     raw = dev.read(128, timeout_ms=250)
                     if raw:
                         packets = parse_hid_report(bytes(raw))
                         for pkt in packets:
+                            if pkt.touches and not got_touch_packet:
+                                got_touch_packet = True
+                                logger.info("Receiving multi-touch packets (Report 0x%02X)!", pkt.report_id)
                             self._on_packet(pkt)
+                    elif not got_touch_packet and not retried_mt and (time.monotonic() - connected_at) >= 0.5:
+                        retried_mt = True
+                        self._enable_multitouch(dev, self.pid)
                     self._poll_battery(dev)
 
             except Exception as exc:

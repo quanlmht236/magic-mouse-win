@@ -27,7 +27,7 @@ const DEFAULT_CONFIG = {
   swipe_3f_up: "task_view",
   swipe_3f_down: "show_desktop",
   swipe_3f_horizontal: "virtual_desktop",
-  swipe_threshold: 420,
+  swipe_threshold: 240,
   low_battery_alert: 20,
   per_app_enabled: true,
   app_profiles: JSON.parse(JSON.stringify(DEFAULT_APP_PROFILES)),

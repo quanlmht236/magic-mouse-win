@@ -81,7 +81,7 @@ class DriverConfig:
     swipe_3f_up: str = "task_view"                # task_view | maximize | volume_up | off
     swipe_3f_down: str = "show_desktop"           # show_desktop | minimize | volume_down | off
     swipe_3f_horizontal: str = "virtual_desktop"  # virtual_desktop | browser_nav | media_track | off
-    swipe_threshold: int = 420
+    swipe_threshold: int = 240
     # Battery & Windows integration
     low_battery_alert: int = 20
     per_app_enabled: bool = True
@@ -155,6 +155,8 @@ class GestureEngine:
         self._gesture_finger_count: int = 0
         self._gesture_max_fingers: int = 0
         self._gesture_origin: Optional[Tuple[float, float]] = None
+        self._swipe_dx: float = 0.0
+        self._swipe_dy: float = 0.0
         self._gesture_fired: bool = False
         self._gesture_cooldown_until: float = 0.0
 
@@ -223,6 +225,8 @@ class GestureEngine:
                 self._gesture_start_ts = ts
                 self._gesture_max_fingers = num_fingers
                 self._gesture_origin = (cx, cy)
+                self._swipe_dx = 0.0
+                self._swipe_dy = 0.0
                 self._gesture_fired = False
                 self._vel_x = 0.0
                 self._vel_y = 0.0
@@ -232,6 +236,10 @@ class GestureEngine:
             elif num_fingers > self._gesture_max_fingers:
                 self._gesture_max_fingers = num_fingers
                 self._gesture_origin = (cx, cy)
+                # Keep _swipe_dx/_swipe_dy if already moving with 2+ fingers so 2->3 transition is seamless
+                if self._gesture_finger_count < 2:
+                    self._swipe_dx = 0.0
+                    self._swipe_dy = 0.0
                 self._gesture_fired = False
         elif self._gesture_finger_count > 0:
             elapsed = ts - self._gesture_start_ts
@@ -345,28 +353,39 @@ class GestureEngine:
                         self._gesture_fired = True
                         actions.append(GestureAction("scroll_h", emit_x, f"Cuộn ngang {emit_x:+d}", "gesture"))
 
-        # 4. Multi-Finger Swipes (2-Finger & 3-Finger)
+        # 4. Multi-Finger Swipes (2-Finger & 3-Finger) using per-finger delta accumulation
         if (
             num_fingers >= 2
             and not self._gesture_fired
             and ts >= self._gesture_cooldown_until
-            and self._gesture_origin is not None
         ):
-            cx = sum(t.x for t in touches) / num_fingers
-            cy = sum(t.y for t in touches) / num_fingers
-            dx = cx - self._gesture_origin[0]
-            dy = cy - self._gesture_origin[1]
-            thresh = eff_cfg.swipe_threshold
+            matched_dx = []
+            matched_dy = []
+            for t in touches:
+                prev = self._prev_touches.get(t.id)
+                if prev is not None:
+                    matched_dx.append(t.x - prev.x)
+                    matched_dy.append(t.y - prev.y)
 
-            if num_fingers == 2:
-                if abs(dx) >= thresh and abs(dx) > abs(dy) * 1.4:
+            if matched_dx:
+                self._swipe_dx += sum(matched_dx) / len(matched_dx)
+                self._swipe_dy += sum(matched_dy) / len(matched_dy)
+
+            dx = self._swipe_dx
+            dy = self._swipe_dy
+            thresh_2f = eff_cfg.swipe_threshold
+            thresh_3f = max(130, int(eff_cfg.swipe_threshold * 0.78))
+            eff_fingers = max(num_fingers, self._gesture_max_fingers)
+
+            if eff_fingers == 2:
+                if abs(dx) >= thresh_2f and abs(dx) > abs(dy) * 1.25:
                     action = self._resolve_horizontal_action(eff_cfg.swipe_2f_horizontal, dx > 0, 2)
                     if action:
                         actions.append(action)
                         self._gesture_fired = True
                         self._gesture_cooldown_until = ts + 0.35
-            elif num_fingers >= 3:
-                if abs(dy) >= thresh and abs(dy) > abs(dx) * 1.25:
+            elif eff_fingers >= 3:
+                if abs(dy) >= thresh_3f and abs(dy) > abs(dx) * 1.15:
                     action = self._resolve_vertical_3f_action(
                         eff_cfg.swipe_3f_up if dy > 0 else eff_cfg.swipe_3f_down,
                         "up" if dy > 0 else "down",
@@ -375,7 +394,7 @@ class GestureEngine:
                         actions.append(action)
                         self._gesture_fired = True
                         self._gesture_cooldown_until = ts + 0.45
-                elif abs(dx) >= thresh and abs(dx) > abs(dy) * 1.25:
+                elif abs(dx) >= thresh_3f and abs(dx) > abs(dy) * 1.15:
                     action = self._resolve_horizontal_action(eff_cfg.swipe_3f_horizontal, dx > 0, 3)
                     if action:
                         actions.append(action)
