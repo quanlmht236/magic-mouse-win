@@ -209,6 +209,40 @@ class TestBootCampEnhancer(unittest.TestCase):
         self.assertEqual(glass_up.value, ["win", "tab"])
         self.assertIsNone(proc.handle_rbutton_up())
 
+    def test_glass_sensitivity_deadzone_and_move_guard(self):
+        from win_mouse_hook import BootCampGestureProcessor
+
+        # 1. Deadzone filters resting-finger micro-jitter, then unlocks smoothly
+        proc_dz = BootCampGestureProcessor(DriverConfig(glass_deadzone=20, glass_sensitivity=100, momentum_enabled=True))
+        jitter = proc_dz.handle_wheel(False, 12, now=1.00)
+        self.assertEqual(jitter.kind, "suppress")  # 12 <= 20 * 1.6 (32)
+        unlocked = proc_dz.handle_wheel(False, 30, now=1.03)
+        self.assertEqual(unlocked.kind, "scroll_v")
+        # Once unlocked, even fine 4-unit slow scroll passes smoothly!
+        fine = proc_dz.handle_wheel(False, 4, now=1.05)
+        self.assertEqual(fine.kind, "scroll_v")
+        self.assertEqual(fine.value, 4)
+
+        # 2. High glass sensitivity (200%) doubles scroll delta & triggers horizontal swipe on tiny flick
+        proc_hi = BootCampGestureProcessor(
+            DriverConfig(glass_deadzone=0, glass_sensitivity=200, hswipe_sensitivity=150, swipe_threshold=220)
+        )
+        sc = proc_hi.handle_wheel(False, 40, now=2.00)
+        self.assertEqual(sc.kind, "scroll_v")
+        self.assertEqual(sc.value, 80)  # 40 * 2.0
+
+        # Tiny 35-unit horizontal touch flick fires Back immediately at 200% * 150% sensitivity!
+        sw = proc_hi.handle_wheel(True, -35, window_title="Docs - Google Chrome", now=3.00)
+        self.assertEqual(sw.kind, "hotkey")
+        self.assertEqual(sw.value, ["alt", "left"])
+
+        # 3. Fast cursor move suppresses accidental new touch scroll until intentional swipe
+        proc_mv = BootCampGestureProcessor(DriverConfig(glass_deadzone=4, suppress_touch_on_move=True))
+        proc_mv.track_cursor_move(100, 100, now=4.00)
+        proc_mv.track_cursor_move(160, 120, now=4.02)  # 63px fast move
+        accidental = proc_mv.handle_wheel(False, 24, now=4.04)
+        self.assertEqual(accidental.kind, "suppress")
+
 
 if __name__ == "__main__":
     unittest.main()

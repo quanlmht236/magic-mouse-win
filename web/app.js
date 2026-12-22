@@ -16,6 +16,10 @@ const DEFAULT_CONFIG = {
   middle_click_mode: "center_click",
   middle_zone_width: 350,
   smart_zoom_enabled: true,
+  glass_sensitivity: 100,
+  glass_deadzone: 6,
+  hswipe_sensitivity: 100,
+  suppress_touch_on_move: true,
   scroll_enabled: true,
   natural_scroll: false,
   horizontal_scroll: true,
@@ -186,10 +190,60 @@ function renderProfiles() {
 // Config Sync
 const CHECKBOX_KEYS = [
   "enabled", "left_handed", "tap_to_click", "smart_zoom_enabled",
-  "scroll_enabled", "natural_scroll", "horizontal_scroll", "scroll_axis_lock",
-  "momentum_enabled", "per_app_enabled", "touch_hswipe_gesture",
-  "invert_hswipe", "alt_touch_gestures", "bootcamp_right_gestures",
+  "suppress_touch_on_move", "scroll_enabled", "natural_scroll",
+  "horizontal_scroll", "scroll_axis_lock", "momentum_enabled",
+  "per_app_enabled", "touch_hswipe_gesture", "invert_hswipe",
+  "alt_touch_gestures", "bootcamp_right_gestures",
 ];
+
+const RANGE_KEYS = [
+  "glass_sensitivity", "hswipe_sensitivity", "glass_deadzone",
+  "scroll_speed", "momentum_friction", "middle_zone_width",
+  "swipe_threshold", "low_battery_alert",
+];
+
+const GLASS_PRESETS = {
+  feather:  { glass_sensitivity: 145, hswipe_sensitivity: 135, glass_deadzone: 2 },
+  balanced: { glass_sensitivity: 100, hswipe_sensitivity: 100, glass_deadzone: 6 },
+  firm:     { glass_sensitivity: 75,  hswipe_sensitivity: 80,  glass_deadzone: 18 },
+};
+
+let meterDecayTimer = null;
+function updateGlassMeter(rawIntensity = 0) {
+  const dzBar = $("glass-deadzone-bar");
+  const sigBar = $("glass-signal-bar");
+  const statusEl = $("glass-meter-status");
+  if (!dzBar || !sigBar || !statusEl) return;
+
+  const dz = Number(state.config.glass_deadzone || 0);
+  const gain = Number(state.config.glass_sensitivity || 100) / 100;
+  // Full meter scale = 100 units
+  const dzPct = Math.min(64, Math.round((dz * 1.6)));
+  dzBar.style.width = `${dzPct}%`;
+
+  const scaledSig = Math.min(100, Math.round(rawIntensity * gain * 1.2));
+  sigBar.style.width = `${scaledSig}%`;
+  const passed = rawIntensity * 1.6 > dz * 1.6;
+  sigBar.style.background = rawIntensity === 0
+    ? "var(--accent)"
+    : passed ? "var(--success)" : "var(--warning)";
+
+  if (rawIntensity > 0) {
+    statusEl.textContent = passed
+      ? `Nhận cảm ứng (${scaledSig}%) · Lọc rung: ${dz}`
+      : `Đã lọc chạm nhẹ · Lọc rung: ${dz}`;
+    clearTimeout(meterDecayTimer);
+    meterDecayTimer = setTimeout(() => updateGlassMeter(0), 280);
+  } else {
+    statusEl.textContent = `Độ nhạy ${state.config.glass_sensitivity}% · Lọc rung: ${dz}`;
+  }
+}
+
+function formatRangeVal(k, val) {
+  if (k === "momentum_friction") return Number(val).toFixed(2);
+  if (k === "low_battery_alert" || k === "glass_sensitivity" || k === "hswipe_sensitivity") return `${val}%`;
+  return String(val);
+}
 
 function applyConfigToUI() {
   const cfg = state.config;
@@ -197,18 +251,27 @@ function applyConfigToUI() {
     const el = $(`cfg-${k}`);
     if (el) el.checked = Boolean(cfg[k]);
   });
-  ["scroll_speed", "momentum_friction", "middle_zone_width", "swipe_threshold", "low_battery_alert"].forEach((k) => {
+  RANGE_KEYS.forEach((k) => {
     const el = $(`cfg-${k}`);
     const vEl = $(`val-${k}`);
     if (el) el.value = cfg[k];
-    if (vEl) {
-      vEl.textContent = k === "momentum_friction" ? Number(cfg[k]).toFixed(2) : k === "low_battery_alert" ? `${cfg[k]}%` : String(cfg[k]);
-    }
+    if (vEl) vEl.textContent = formatRangeVal(k, cfg[k]);
   });
   ["middle_click_mode", "swipe_2f_horizontal", "swipe_3f_up", "swipe_3f_down", "swipe_3f_horizontal"].forEach((k) => {
     const el = $(`cfg-${k}`);
     if (el) el.value = cfg[k];
   });
+
+  // Highlight matching glass preset pill if any
+  document.querySelectorAll("[data-glass-preset]").forEach((btn) => {
+    const p = GLASS_PRESETS[btn.dataset.glassPreset];
+    const match = p
+      && cfg.glass_sensitivity === p.glass_sensitivity
+      && cfg.hswipe_sensitivity === p.hswipe_sensitivity
+      && cfg.glass_deadzone === p.glass_deadzone;
+    btn.classList.toggle("active", Boolean(match));
+  });
+  updateGlassMeter(0);
 
   // Update visual Left / Middle / Right click zones
   const showMid = cfg.middle_click_mode === "center_click";
@@ -239,14 +302,26 @@ function bindConfigInputs() {
     const el = $(`cfg-${k}`);
     if (el) el.addEventListener("change", (e) => sendConfigPatch({ [k]: e.target.checked }));
   });
-  ["scroll_speed", "momentum_friction", "middle_zone_width", "swipe_threshold", "low_battery_alert"].forEach((k) => {
-    $(`cfg-${k}`).addEventListener("input", (e) => {
+  RANGE_KEYS.forEach((k) => {
+    const el = $(`cfg-${k}`);
+    if (!el) return;
+    el.addEventListener("input", (e) => {
       const val = k === "momentum_friction" ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
       sendConfigPatch({ [k]: val });
     });
   });
   ["middle_click_mode", "swipe_2f_horizontal", "swipe_3f_up", "swipe_3f_down", "swipe_3f_horizontal"].forEach((k) => {
     $(`cfg-${k}`).addEventListener("change", (e) => sendConfigPatch({ [k]: e.target.value }));
+  });
+
+  document.querySelectorAll("[data-glass-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const preset = GLASS_PRESETS[btn.dataset.glassPreset];
+      if (preset) {
+        sendConfigPatch(preset);
+        showToast(`Đã chọn chế độ nhạy mặt kính: ${btn.textContent}`);
+      }
+    });
   });
 
   $("cfg-startup").addEventListener("change", (e) => {
@@ -304,12 +379,17 @@ function connectWebSocket() {
         } else if (msg.type === "startup") {
           $("cfg-startup").checked = Boolean(msg.enabled);
         } else if (msg.type === "telemetry") {
-          const { packet, hz, actions, active_profile } = msg.data;
+          const { packet, hz, actions, active_profile, touch_intensity } = msg.data;
           if (!state.driverStatus.connected) {
             state.driverStatus.connected = true;
             updateConnectionUI();
           }
           $("hz-badge").textContent = `${hz} Hz`;
+          if (typeof touch_intensity === "number") {
+            updateGlassMeter(touch_intensity);
+          } else if (packet.touches && packet.touches.length) {
+            updateGlassMeter(35);
+          }
           if (active_profile) {
             const pLabel = state.config.app_profiles[active_profile]?.label || "Mặc định";
             $("active-profile-badge").textContent = `Hồ sơ: ${pLabel.split(" (")[0]}`;
@@ -452,8 +532,19 @@ function initSimulator() {
     const now = performance.now(), dt = Math.max(0.008, (now - state.simLastTs) / 1000), p = normPos(e);
     emitSim(buildSimTouches(p.nx, p.ny, 0x40), false);
 
+    let dxN = p.nx - state.simLast.nx, dyN = p.ny - state.simLast.ny;
+    const simIntensity = Math.min(100, Math.round(Math.hypot(dxN, dyN) * 900));
+    updateGlassMeter(simIntensity);
+
     if (!state.wsConnected && state.config.enabled) {
-      let dxN = p.nx - state.simLast.nx, dyN = p.ny - state.simLast.ny;
+      const glassGain = Math.max(0.25, Math.min(3.0, (state.config.glass_sensitivity || 100) / 100));
+      const hswipeGain = Math.max(0.25, Math.min(3.0, (state.config.hswipe_sensitivity || 100) / 100));
+      const totalOriginDist = Math.hypot((p.nx - state.simOrigin.nx) * 180, (p.ny - state.simOrigin.ny) * 180);
+      if (totalOriginDist <= (state.config.glass_deadzone || 0) * 0.45) {
+        state.simLast = p; state.simLastTs = now;
+        return;
+      }
+
       if (state.simFingers === 1 && state.config.scroll_enabled) {
         if (state.config.scroll_axis_lock && !state.simAxisLock) {
           state.simAxisAccX += Math.abs(dxN); state.simAxisAccY += Math.abs(dyN);
@@ -464,16 +555,17 @@ function initSimulator() {
         if (state.simAxisLock === "v") dxN = 0;
         if (state.simAxisLock === "h") dyN = 0;
 
-        const spd = 220 + (state.config.scroll_speed / 63) * 420;
+        const spd = (220 + (state.config.scroll_speed / 63) * 420) * glassGain;
         const dir = state.config.natural_scroll ? 1 : -1;
         const my = dyN * spd * dir, mx = state.config.horizontal_scroll ? dxN * spd * dir : 0;
         state.scrollY += my; state.scrollX += mx; updateScrollSandbox();
         state.simVelY = state.simVelY * 0.5 + (my / dt) * 0.5;
         state.simVelX = state.simVelX * 0.5 + (mx / dt) * 0.5;
         const lockLabel = state.simAxisLock ? ` · Khóa trục ${state.simAxisLock === "v" ? "Dọc" : "Ngang"}` : "";
-        showToast(`Cuộn mượt 1 ngón${lockLabel}`);
+        showToast(`Cuộn mượt 1 ngón (${state.config.glass_sensitivity}%)${lockLabel}`);
       } else if (state.simFingers >= 2 && !state.simFired) {
-        const tdx = (p.nx - state.simOrigin.nx) * 2358, tdy = (state.simOrigin.ny - p.ny) * 3636, th = state.config.swipe_threshold;
+        const tdx = (p.nx - state.simOrigin.nx) * 2358, tdy = (state.simOrigin.ny - p.ny) * 3636;
+        const th = Math.max(70, state.config.swipe_threshold / (glassGain * hswipeGain));
         if (state.simFingers === 2 && Math.abs(tdx) >= th && state.config.swipe_2f_horizontal !== "off") {
           handleActionFeedback({ kind: "hotkey", label: tdx > 0 ? "Vuốt 2 ngón phải → Forward (Alt+→)" : "Vuốt 2 ngón trái → Back (Alt+←)", source: "2-finger" });
           state.simFired = true;

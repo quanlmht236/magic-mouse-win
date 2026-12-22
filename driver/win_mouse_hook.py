@@ -63,15 +63,25 @@ class BootCampGestureProcessor:
         self.config = config
         self.active_profile: str = "default"
 
-        # Touch-scroll stroke & Axis Lock state
+        # Touch-scroll stroke, Deadzone & Axis Lock state
         self._last_wheel_any_ts: float = 0.0
         self._stroke_v_abs: float = 0.0
         self._stroke_h_abs: float = 0.0
         self._stroke_axis: Optional[str] = None  # None | 'v' | 'h'
+        self._stroke_unlocked: bool = False
+        self._deadzone_accum: float = 0.0
+        self._v_scroll_rem: float = 0.0
+        self._h_scroll_rem: float = 0.0
         self._h_signed_accum: float = 0.0
         self._v_alt_signed_accum: float = 0.0
         self._stroke_gesture_fired: bool = False
         self._gesture_cooldown_until: float = 0.0
+
+        # Cursor motion guard (suppress accidental touch scroll while moving mouse fast)
+        self._last_cursor_pos: Optional[tuple[int, int]] = None
+        self._last_cursor_ts: float = 0.0
+        self._cursor_move_accum: float = 0.0
+        self._last_fast_move_ts: float = 0.0
 
         # Momentum state
         self.momentum_v: float = 0.0
@@ -92,11 +102,30 @@ class BootCampGestureProcessor:
             self.momentum_v = 0.0
             self.momentum_h = 0.0
 
+    def track_cursor_move(self, x: int, y: int, now: Optional[float] = None) -> None:
+        """Track optical sensor cursor velocity to suppress accidental resting-finger touches."""
+        ts = now if now is not None else time.monotonic()
+        if self._last_cursor_pos is not None:
+            dt = ts - self._last_cursor_ts
+            dist = math.hypot(x - self._last_cursor_pos[0], y - self._last_cursor_pos[1])
+            if dt > 0.06:
+                self._cursor_move_accum = dist
+            else:
+                self._cursor_move_accum = self._cursor_move_accum * 0.65 + dist
+            if self._cursor_move_accum >= 24.0:
+                self._last_fast_move_ts = ts
+        self._last_cursor_pos = (x, y)
+        self._last_cursor_ts = ts
+
     def _reset_stroke_if_needed(self, ts: float) -> None:
         if ts - self._last_wheel_any_ts > self.STROKE_RESET_GAP:
             self._stroke_v_abs = 0.0
             self._stroke_h_abs = 0.0
             self._stroke_axis = None
+            self._stroke_unlocked = False
+            self._deadzone_accum = 0.0
+            self._v_scroll_rem = 0.0
+            self._h_scroll_rem = 0.0
             self._h_signed_accum = 0.0
             self._v_alt_signed_accum = 0.0
             self._stroke_gesture_fired = False
@@ -119,8 +148,13 @@ class BootCampGestureProcessor:
         eff_cfg, pid = self.config.resolve_for_window(window_title)
         self.active_profile = pid
 
-        # Threshold in Windows wheel units (120 = 1 standard notch; Magic Mouse streams fine steps 8..60)
-        swipe_wheel_thresh = max(48, int(round(eff_cfg.swipe_threshold * 0.45)))
+        glass_gain = max(0.25, min(3.0, eff_cfg.glass_sensitivity / 100.0))
+        hswipe_gain = max(0.25, min(3.0, eff_cfg.hswipe_sensitivity / 100.0))
+        gesture_gain = glass_gain * hswipe_gain
+
+        # Threshold in Windows wheel units scaled by glass & gesture swipe sensitivity
+        base_wheel_thresh = max(36.0, eff_cfg.swipe_threshold * 0.45)
+        swipe_wheel_thresh = max(18.0, base_wheel_thresh / gesture_gain)
 
         # ------------------------------------------------------------
         # A. (Alt + Glass Swipe) OR (Right-Press + Glass Swipe) -> 3-Finger Gestures!
@@ -167,6 +201,19 @@ class BootCampGestureProcessor:
             return GestureAction("suppress", 0, "", "3f_swipe")
 
         # ------------------------------------------------------------
+        # A2. Glass Surface Deadzone & Cursor-Move Accidental Touch Guard
+        # ------------------------------------------------------------
+        if not self._stroke_unlocked:
+            deadzone_thresh = float(eff_cfg.glass_deadzone) * 1.6
+            if eff_cfg.suppress_touch_on_move and (ts - self._last_fast_move_ts) < 0.09:
+                deadzone_thresh = max(deadzone_thresh, 36.0) * 1.5
+            if deadzone_thresh > 0.0:
+                self._deadzone_accum += abs(raw_delta)
+                if self._deadzone_accum <= deadzone_thresh:
+                    return GestureAction("suppress", 0, "", "glass_deadzone")
+            self._stroke_unlocked = True
+
+        # ------------------------------------------------------------
         # B. Update Stroke Energy & Smart Axis Lock
         # ------------------------------------------------------------
         if is_horizontal:
@@ -175,9 +222,9 @@ class BootCampGestureProcessor:
             self._stroke_v_abs += abs(raw_delta)
 
         if eff_cfg.scroll_axis_lock and self._stroke_axis is None:
-            if self._stroke_v_abs >= 48 and self._stroke_v_abs > self._stroke_h_abs * 1.35:
+            if self._stroke_v_abs >= 44 and self._stroke_v_abs > self._stroke_h_abs * 1.35:
                 self._stroke_axis = "v"
-            elif self._stroke_h_abs >= 48 and self._stroke_h_abs > self._stroke_v_abs * 1.35:
+            elif self._stroke_h_abs >= 44 and self._stroke_h_abs > self._stroke_v_abs * 1.35:
                 self._stroke_axis = "h"
 
         # Swallow stray cross-axis drift when axis is locked
@@ -215,7 +262,7 @@ class BootCampGestureProcessor:
             return GestureAction("suppress", 0, "", "hswipe_accum")
 
         # ------------------------------------------------------------
-        # D. Smooth Vertical & Horizontal Scroll (with Momentum)
+        # D. Smooth Vertical & Horizontal Scroll (with Glass Sensitivity & Momentum)
         # ------------------------------------------------------------
         if not eff_cfg.scroll_enabled:
             return None
@@ -223,16 +270,29 @@ class BootCampGestureProcessor:
             return GestureAction("suppress", 0, "", "hscroll_off")
 
         sign = -1 if eff_cfg.natural_scroll else 1
-        scale = max(0.25, eff_cfg.scroll_speed / 32.0)
+        scale = max(0.15, (eff_cfg.scroll_speed / 32.0) * glass_gain)
 
-        # Optimization: if user wants exact default speed (32), no inversion, and no momentum,
-        # let native Boot Camp wheel event pass straight through with zero latency!
-        if sign == 1 and abs(scale - 1.0) < 0.05 and not eff_cfg.momentum_enabled:
+        if (
+            sign == 1
+            and abs(scale - 1.0) < 0.03
+            and not eff_cfg.momentum_enabled
+            and eff_cfg.glass_deadzone == 0
+            and not eff_cfg.suppress_touch_on_move
+        ):
             return None
 
-        new_delta = int(round(raw_delta * sign * scale))
+        exact_delta = raw_delta * sign * scale
+        if is_horizontal:
+            self._h_scroll_rem += exact_delta
+            new_delta = int(self._h_scroll_rem)
+            self._h_scroll_rem -= new_delta
+        else:
+            self._v_scroll_rem += exact_delta
+            new_delta = int(self._v_scroll_rem)
+            self._v_scroll_rem -= new_delta
+
         if new_delta == 0:
-            new_delta = 1 if (raw_delta * sign) > 0 else -1
+            return GestureAction("suppress", 0, "", "subpixel")
 
         if eff_cfg.momentum_enabled:
             if is_horizontal:
@@ -557,6 +617,8 @@ class WindowsMouseHook:
                             act = self.processor.handle_mouse_move(info.pt.x, info.pt.y, get_cached_title())
                             if act is not None:
                                 self._enqueue(act)
+                        else:
+                            self.processor.track_cursor_move(info.pt.x, info.pt.y)
 
                     elif wParam == WM_RBUTTONUP:
                         if self.processor.right_down:

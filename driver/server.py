@@ -144,6 +144,7 @@ class MagicTouchServer:
                     "raw_hex": f"BOOTCAMP TOUCH {'HWHEEL' if is_horiz else 'VWHEEL'} DELTA={raw_delta:+d}",
                 },
                 "hz": hz,
+                "touch_intensity": abs(raw_delta),
                 "active_profile": self.mouse_hook.processor.active_profile,
                 "actions": [],
             },

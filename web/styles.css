@@ -288,6 +288,36 @@ html, body {
 .secondary-btn { border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: 500 13px var(--font-sans); padding: 8px 14px; border-radius: 8px; cursor: pointer; }
 .secondary-btn:hover { background: var(--surface-hover); }
 
+/* Glass Sensitivity Presets & Live Signal Meter */
+.preset-group { display: inline-flex; gap: 5px; flex-wrap: wrap; }
+.preset-btn {
+  border: 1px solid var(--border-strong); background: var(--surface-subtle); color: var(--text-secondary);
+  font: 500 11.5px var(--font-sans); padding: 4px 10px; border-radius: 999px; cursor: pointer;
+  transition: all 0.14s ease;
+}
+.preset-btn:hover { background: var(--surface-hover); color: var(--text); }
+.preset-btn.active { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); font-weight: 600; }
+
+.glass-meter-box {
+  background: var(--surface-subtle); border: 1px solid var(--border);
+  border-radius: var(--radius-md); padding: 10px 12px; margin-bottom: 8px;
+}
+.glass-meter-head { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--text-secondary); margin-bottom: 6px; }
+.glass-meter-track {
+  position: relative; height: 8px; border-radius: 999px;
+  background: var(--surface-hover); overflow: hidden;
+}
+.glass-deadzone-bar {
+  position: absolute; left: 0; top: 0; bottom: 0;
+  background: var(--warning-soft); border-right: 2px solid var(--warning);
+  z-index: 2; pointer-events: none; transition: width 0.15s ease;
+}
+.glass-signal-bar {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+  background: var(--accent); border-radius: 999px;
+  z-index: 1; transition: width 0.06s linear, background-color 0.12s ease;
+}
+
 @media (max-width: 960px) {
   .app-shell { grid-template-columns: 1fr; }
   .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }

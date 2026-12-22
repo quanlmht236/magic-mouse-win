@@ -68,6 +68,11 @@ class DriverConfig:
     middle_click_mode: str = "center_click"  # center_click | two_finger_click | three_finger_tap | two_finger_tap | off
     middle_zone_width: int = 350
     smart_zoom_enabled: bool = True
+    # Glass Surface Sensitivity & Accidental Touch Protection
+    glass_sensitivity: int = 100          # 25..250 (%) Master capacitive glass gain
+    glass_deadzone: int = 6               # 0..40 Micro-jitter / resting-finger filter
+    hswipe_sensitivity: int = 100         # 25..250 (%) Gesture swipe responsiveness
+    suppress_touch_on_move: bool = True   # Prevent accidental scroll while moving cursor fast
     # Scrolling & Physics
     scroll_enabled: bool = True
     natural_scroll: bool = False    # False = keep Windows/BootCamp default; True = invert (macOS Natural)
@@ -334,7 +339,12 @@ class GestureEngine:
                 elif self._axis_lock == "h":
                     raw_dy = 0
 
-                speed_factor = (0.25 + (eff_cfg.scroll_speed / 63.0) * 1.45) * 0.24
+                glass_gain = max(0.25, min(3.0, eff_cfg.glass_sensitivity / 100.0))
+                if eff_cfg.glass_deadzone > 0 and abs(raw_dx) <= eff_cfg.glass_deadzone and abs(raw_dy) <= eff_cfg.glass_deadzone:
+                    raw_dx = 0
+                    raw_dy = 0
+
+                speed_factor = (0.25 + (eff_cfg.scroll_speed / 63.0) * 1.45) * 0.24 * glass_gain
                 direction = -1.0 if eff_cfg.natural_scroll else 1.0
 
                 delta_y = raw_dy * speed_factor * direction
@@ -378,8 +388,11 @@ class GestureEngine:
 
             dx = self._swipe_dx
             dy = self._swipe_dy
-            thresh_2f = eff_cfg.swipe_threshold
-            thresh_3f = max(130, int(eff_cfg.swipe_threshold * 0.78))
+            gesture_gain = max(0.25, min(3.0, eff_cfg.glass_sensitivity / 100.0)) * max(
+                0.25, min(3.0, eff_cfg.hswipe_sensitivity / 100.0)
+            )
+            thresh_2f = max(70, int(round(eff_cfg.swipe_threshold / gesture_gain)))
+            thresh_3f = max(60, int(round((eff_cfg.swipe_threshold * 0.78) / gesture_gain)))
             eff_fingers = max(num_fingers, self._gesture_max_fingers)
 
             if eff_fingers == 2:

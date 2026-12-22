@@ -130,6 +130,72 @@
             </div>
 
             <div class="card">
+              <div class="card-header" style="flex-wrap:wrap; gap:8px;">
+                <h3 class="card-title">Độ nhạy mặt kính cảm ứng (Glass Sensitivity)</h3>
+                <div class="preset-group" role="group" aria-label="Chế độ nhạy cài sẵn">
+                  <button class="preset-btn" type="button" data-glass-preset="feather">Nhạy cao</button>
+                  <button class="preset-btn active" type="button" data-glass-preset="balanced">Cân bằng</button>
+                  <button class="preset-btn" type="button" data-glass-preset="firm">Chống chạm nhầm</button>
+                </div>
+              </div>
+
+              <div class="glass-meter-box">
+                <div class="glass-meter-head">
+                  <span>Cường độ chạm mặt kính trực tiếp</span>
+                  <span id="glass-meter-status" style="font-family:var(--font-mono);">Chờ chạm · Lọc rung: 6</span>
+                </div>
+                <div class="glass-meter-track">
+                  <div class="glass-deadzone-bar" id="glass-deadzone-bar" style="width:15%;" title="Vùng lọc chạm nhầm (Deadzone)"></div>
+                  <div class="glass-signal-bar" id="glass-signal-bar"></div>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-title">Độ nhạy mặt kính tổng</span>
+                  <span class="setting-desc">Tăng/giảm độ nhạy toàn bộ thao tác lướt cuộn &amp; vuốt trên lưng kính (25% – 250%)</span>
+                </div>
+                <div class="slider-wrap">
+                  <input class="range-input" type="range" id="cfg-glass_sensitivity" min="25" max="250" step="5" value="100" />
+                  <span class="slider-val" id="val-glass_sensitivity">100%</span>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-title">Độ nhạy nhận vuốt cử chỉ (Back/Forward &amp; 3 ngón)</span>
+                  <span class="setting-desc">Chỉnh riêng độ nhạy vuốt cử chỉ mà không làm trôi nhanh tốc độ cuộn đọc báo</span>
+                </div>
+                <div class="slider-wrap">
+                  <input class="range-input" type="range" id="cfg-hswipe_sensitivity" min="25" max="250" step="5" value="100" />
+                  <span class="slider-val" id="val-hswipe_sensitivity">100%</span>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-title">Lọc chạm nhầm khi đặt tay nghỉ (Deadzone)</span>
+                  <span class="setting-desc">Bỏ qua rung nhẹ khi đặt ngón tay nghỉ trên mặt kính hoặc lúc nhấn click</span>
+                </div>
+                <div class="slider-wrap">
+                  <input class="range-input" type="range" id="cfg-glass_deadzone" min="0" max="40" step="2" value="6" />
+                  <span class="slider-val" id="val-glass_deadzone">6</span>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-title">Chống cuộn nhầm khi đang rê chuột</span>
+                  <span class="setting-desc">Tự lọc chạm nhầm mặt kính khi tay đang di chuyển con trỏ chuột nhanh</span>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="cfg-suppress_touch_on_move" checked />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="card">
               <h3 class="card-title" style="margin-bottom:10px;">Tích hợp Windows &amp; Pin</h3>
               <div class="setting-row">
                 <div class="setting-info">
