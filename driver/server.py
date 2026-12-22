@@ -99,22 +99,21 @@ class MagicTouchServer:
 
     def _on_hook_action_threadsafe(self, act: GestureAction) -> None:
         if self.loop is not None and self.clients:
-            self.loop.call_soon_threadsafe(
-                lambda: asyncio.create_task(
-                    self.broadcast(
-                        {
-                            "type": "actions",
-                            "data": [{"kind": act.kind, "value": act.value, "label": act.label, "source": act.source}],
-                        }
-                    )
-                )
+            asyncio.run_coroutine_threadsafe(
+                self.broadcast(
+                    {
+                        "type": "actions",
+                        "data": [{"kind": act.kind, "value": act.value, "label": act.label, "source": act.source}],
+                    }
+                ),
+                self.loop,
             )
 
     def _on_hook_touch_activity_threadsafe(self, hz: int, is_horiz: bool, raw_delta: int) -> None:
         if self.loop is None or not self.clients:
             return
         now = time.monotonic()
-        if now - self._last_hook_telemetry_ts < 0.035:
+        if now - self._last_hook_telemetry_ts < 0.030:
             return
         self._last_hook_telemetry_ts = now
 
@@ -149,7 +148,7 @@ class MagicTouchServer:
                 "actions": [],
             },
         }
-        self.loop.call_soon_threadsafe(lambda: asyncio.create_task(self.broadcast(payload)))
+        asyncio.run_coroutine_threadsafe(self.broadcast(payload), self.loop)
 
     def _on_hid_packet_threadsafe(self, packet: MousePacket) -> None:
         if self.loop is not None:
@@ -157,8 +156,9 @@ class MagicTouchServer:
 
     def _on_status_change_threadsafe(self, status: dict) -> None:
         if self.loop is not None:
-            self.loop.call_soon_threadsafe(
-                lambda: asyncio.create_task(self.broadcast({"type": "status", "data": status}))
+            asyncio.run_coroutine_threadsafe(
+                self.broadcast({"type": "status", "data": status}),
+                self.loop,
             )
 
     def _handle_packet(self, packet: MousePacket) -> None:
@@ -343,7 +343,11 @@ class MagicTouchServer:
         return Response(
             200,
             "OK",
-            Headers({"Content-Type": content_type, "Cache-Control": "no-cache"}),
+            Headers({
+                "Content-Type": content_type,
+                "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+                "Pragma": "no-cache",
+            }),
             target.read_bytes(),
         )
 
@@ -353,9 +357,48 @@ class MagicTouchServer:
         self.mouse_hook.update_config(self.config)
         save_config(self.config)
         if self.loop:
-            self.loop.call_soon_threadsafe(
-                lambda: asyncio.create_task(self.broadcast({"type": "config", "data": self.config.to_dict()}))
+            asyncio.run_coroutine_threadsafe(
+                self.broadcast({"type": "config", "data": self.config.to_dict()}),
+                self.loop,
             )
+
+    @staticmethod
+    def _free_stale_port_on_windows(host: str, port: int) -> None:
+        """If an older MagicTouch Win python process is still holding port 8765, stop it cleanly."""
+        if not IS_WINDOWS:
+            return
+        import socket
+        import subprocess
+
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.settimeout(0.3)
+            if sock.connect_ex((host, port)) != 0:
+                return  # Port is already free
+
+        my_pid = os.getpid()
+        try:
+            out = subprocess.check_output(
+                ["netstat", "-ano", "-p", "TCP"],
+                text=True,
+                timeout=3,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            for line in out.splitlines():
+                if f"{host}:{port}" in line and "LISTENING" in line.upper():
+                    parts = line.split()
+                    if parts and parts[-1].isdigit():
+                        old_pid = int(parts[-1])
+                        if old_pid != my_pid and old_pid > 4:
+                            logger.info("Stopping previous MagicTouch Win instance (PID %d) on port %d...", old_pid, port)
+                            subprocess.run(
+                                ["taskkill", "/PID", str(old_pid), "/F"],
+                                capture_output=True,
+                                timeout=3,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                            )
+                            time.sleep(0.4)
+        except Exception as exc:
+            logger.debug("Port cleanup check skipped: %s", exc)
 
     async def start(self) -> None:
         try:
@@ -363,6 +406,8 @@ class MagicTouchServer:
         except ImportError:
             logger.error("Missing `websockets` package. Install with: pip install websockets")
             sys.exit(1)
+
+        self._free_stale_port_on_windows(HOST, PORT)
 
         self.loop = asyncio.get_running_loop()
         self.reader.start()
@@ -383,7 +428,7 @@ class MagicTouchServer:
             process_request=self.serve_http_request,
         ):
             url = f"http://{HOST}:{PORT}"
-            logger.info("MagicTouch Win (Magic Utilities Style) running at %s", url)
+            logger.info("MagicTouch Win v1.4 running at %s", url)
             if IS_WINDOWS and os.environ.get("MAGICTOUCH_NO_BROWSER") != "1":
                 import webbrowser
                 webbrowser.open(url)

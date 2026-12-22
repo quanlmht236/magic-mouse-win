@@ -233,7 +233,7 @@ function updateGlassMeter(rawIntensity = 0) {
       ? `Nhận cảm ứng (${scaledSig}%) · Lọc rung: ${dz}`
       : `Đã lọc chạm nhẹ · Lọc rung: ${dz}`;
     clearTimeout(meterDecayTimer);
-    meterDecayTimer = setTimeout(() => updateGlassMeter(0), 280);
+    meterDecayTimer = setTimeout(() => updateGlassMeter(0), 900);
   } else {
     statusEl.textContent = `Độ nhạy ${state.config.glass_sensitivity}% · Lọc rung: ${dz}`;
   }
@@ -347,6 +347,7 @@ function bindConfigInputs() {
 
 // WebSocket Bridge
 let touchFadeTimer = null;
+let hzFadeTimer = null;
 
 function connectWebSocket() {
   if (location.protocol === "file:" || !location.host) {
@@ -360,7 +361,7 @@ function connectWebSocket() {
     ws.onopen = () => {
       state.wsConnected = true;
       updateConnectionUI();
-      addLog("Đã kết nối Companion Driver", "system");
+      addLog("Đã kết nối Companion Driver v1.4", "system");
     };
     ws.onmessage = (ev) => {
       try {
@@ -399,9 +400,14 @@ function connectWebSocket() {
           touchFadeTimer = setTimeout(() => {
             if (!state.simDragging) {
               state.activeTouches = [];
+            }
+          }, 420);
+          clearTimeout(hzFadeTimer);
+          hzFadeTimer = setTimeout(() => {
+            if (!state.simDragging) {
               $("hz-badge").textContent = "0 Hz";
             }
-          }, 260);
+          }, 1500);
           mouseSurface.classList.toggle("pressed", packet.left_button || packet.right_button);
           if (packet.raw_hex) $("raw-hex-box").textContent = packet.raw_hex;
           (actions || []).forEach(handleActionFeedback);

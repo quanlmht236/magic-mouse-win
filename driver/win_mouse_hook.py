@@ -481,10 +481,17 @@ class WindowsMouseHook:
     def _worker_loop(self) -> None:
         while not self._stop_event.is_set():
             try:
-                act = self._queue.get(timeout=0.2)
+                item = self._queue.get(timeout=0.2)
             except queue.Empty:
                 continue
             try:
+                if isinstance(item, tuple) and len(item) == 4 and item[0] == "telemetry":
+                    _, hz, is_horiz, raw_delta = item
+                    if self._on_touch_activity is not None:
+                        self._on_touch_activity(hz, is_horiz, raw_delta)
+                    continue
+
+                act = item
                 if act.kind not in ("scroll_v", "scroll_h") and act.source != "passthrough":
                     logger.info("Touch Gesture triggered: %s -> %s", act.label, act.value)
                 self.injector.execute(act)
@@ -538,6 +545,8 @@ class WindowsMouseHook:
         user32.DispatchMessageW.restype = LRESULT
         kernel32.GetCurrentThreadId.argtypes = ()
         kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+        kernel32.GetModuleHandleW.argtypes = (wintypes.LPCWSTR,)
+        kernel32.GetModuleHandleW.restype = wintypes.HINSTANCE
 
         self._hook_thread_id = int(kernel32.GetCurrentThreadId())
 
@@ -545,9 +554,7 @@ class WindowsMouseHook:
         cached_title = [""]
         logged_v = [False]
         logged_h = [False]
-        wheel_count = [0]
-        last_hz_ts = [time.monotonic()]
-        current_hz = [0]
+        wheel_timestamps = []
 
         def get_cached_title() -> str:
             now = time.monotonic()
@@ -577,14 +584,14 @@ class WindowsMouseHook:
                             logged_v[0] = True
                             logger.info("Detected Magic Mouse vertical touch scroll (WM_MOUSEWHEEL delta=%+d)!", raw_delta)
 
-                        wheel_count[0] += 1
+                        # Instant sliding-window Hz calculation (accurate even on short 150ms swipes!)
                         now_ts = time.monotonic()
-                        if now_ts - last_hz_ts[0] >= 0.5:
-                            current_hz[0] = int(round(wheel_count[0] / (now_ts - last_hz_ts[0])))
-                            wheel_count[0] = 0
-                            last_hz_ts[0] = now_ts
-                        if self._on_touch_activity is not None:
-                            self._on_touch_activity(max(30, current_hz[0]), is_horiz, raw_delta)
+                        wheel_timestamps.append(now_ts)
+                        cutoff = now_ts - 0.5
+                        while wheel_timestamps and wheel_timestamps[0] < cutoff:
+                            wheel_timestamps.pop(0)
+                        inst_hz = max(35, min(120, len(wheel_timestamps) * 2))
+                        self._queue.put(("telemetry", inst_hz, is_horiz, raw_delta))
 
                         act = self.processor.handle_wheel(
                             is_horizontal=is_horiz,
@@ -632,14 +639,17 @@ class WindowsMouseHook:
             return user32.CallNextHookEx(self._hook_id, nCode, wParam, lParam)
 
         self._hook_proc_ref = HOOKPROC(low_level_mouse_proc)
-        self._hook_id = user32.SetWindowsHookExW(WH_MOUSE_LL, self._hook_proc_ref, None, 0)
+        hmod = kernel32.GetModuleHandleW(None)
+        self._hook_id = user32.SetWindowsHookExW(WH_MOUSE_LL, self._hook_proc_ref, hmod, 0)
+        if not self._hook_id:
+            self._hook_id = user32.SetWindowsHookExW(WH_MOUSE_LL, self._hook_proc_ref, None, 0)
         if not self._hook_id:
             err = ctypes.get_last_error()
             logger.error("Failed to install WH_MOUSE_LL hook (err=%s).", err)
             return
 
         self.active = True
-        logger.info("MagicTouch Win Touch-Scroll Hook (WH_MOUSE_LL) active & listening!")
+        logger.info("MagicTouch Win v1.4 Touch-Scroll Hook (WH_MOUSE_LL) active & listening!")
 
         msg = wintypes.MSG()
         while not self._stop_event.is_set():
